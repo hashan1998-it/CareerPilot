@@ -16,3 +16,6 @@ Move the interface to shadcn components.
 
 ## Phase 03 CV import and profile (2026-12-27)
 Add CV import from PDF and Word files, the editable profile and job preferences. Nothing is saved until the user confirms it.
+
+## Phase 04 job discovery (2026-12-27)
+Add automatic checks of ITPro.lk, seven employer boards, Remote OK and We Work Remotely, the job list and job pages, adding a job by hand, and source and schedule settings. The database moves to version 0002 after an automatic backup.

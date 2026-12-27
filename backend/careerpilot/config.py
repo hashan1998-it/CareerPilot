@@ -20,6 +20,7 @@ class Config:
     port: int = DEFAULT_PORT
     static_dir: Path = REPO_ROOT / "frontend" / "dist"
     dev_origins: frozenset[str] = frozenset()
+    discovery: bool = False  # Checks job sources in the background.
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -31,6 +32,7 @@ class Config:
         return cls(
             data_dir=Path(data_dir).expanduser().resolve() if data_dir else _default_data_dir(),
             port=int(raw_port),
+            discovery=os.environ.get("CAREERPILOT_DISCOVERY", "on") != "off",
             dev_origins=frozenset(o.strip() for o in origins.split(",") if o.strip()),
         )
 

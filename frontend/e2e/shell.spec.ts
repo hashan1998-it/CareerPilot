@@ -4,6 +4,8 @@ import { expect, type Page, test } from "@playwright/test";
 const PAGES = [
   ["/", "Dashboard"],
   ["/jobs", "Discover Jobs"],
+  ["/jobs?country=other", "Discover Jobs"],
+  ["/jobs/new", "Add a job"],
   ["/saved", "Saved Jobs"],
   ["/applications", "Applications"],
   ["/documents", "Documents"],

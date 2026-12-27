@@ -45,6 +45,7 @@ beforeEach(() => {
     "GET /health": { body: health },
     "GET /dashboard": { body: dashboard },
     "GET /settings": { body: settings },
+    "GET /sources": { body: [] },
   };
 });
 
@@ -62,10 +63,10 @@ test("dashboard describes source health in words, not only colour", async () => 
     body: {
       ...dashboard,
       sources: [
-        { ...base, key: "one", last_status: "succeeded", last_run_at: "2026-12-27T04:00:00Z" },
-        { ...base, key: "two", last_status: "failed" },
-        { ...base, key: "three", last_status: null },
-        { ...base, key: "four", last_status: "succeeded", enabled: false },
+        { ...base, key: "one", name: "One", last_status: "succeeded", last_run_at: "2026-12-27T04:00:00Z" },
+        { ...base, key: "two", name: "Two", last_status: "failed" },
+        { ...base, key: "three", name: "Three", last_status: null },
+        { ...base, key: "four", name: "Four", last_status: "succeeded", enabled: false },
       ],
     },
   };
@@ -73,10 +74,10 @@ test("dashboard describes source health in words, not only colour", async () => 
   const card = await screen.findByRole("region", { name: "Job sources" });
   const rows = within(card).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual([
-    `one${new Date("2026-12-27T04:00:00Z").toLocaleString()}Working`,
-    "twoLast run failed",
-    "threeNot run yet",
-    "fourTurned off",
+    `One${new Date("2026-12-27T04:00:00Z").toLocaleString()}Working`,
+    "TwoLast run failed",
+    "ThreeNot run yet",
+    "FourTurned off",
   ]);
 });
 

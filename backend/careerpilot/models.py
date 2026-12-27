@@ -115,6 +115,7 @@ class Job(Base):
     description: Mapped[str | None]
     country: Mapped[str | None] = mapped_column(index=True)
     city: Mapped[str | None]
+    location_text: Mapped[str | None]  # The source's own words, such as "US Only".
     work_mode: Mapped[str] = mapped_column(default="unknown")
     employment_type: Mapped[str | None]
     salary_json: Mapped[dict[str, Any] | None]
@@ -135,6 +136,8 @@ class JobSource(Base):
     url: Mapped[str | None]
     normalized_url: Mapped[str | None] = mapped_column(unique=True)
     content_hash: Mapped[str]
+    # Successful full checks in a row that no longer listed this job.
+    missed: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class DiscoveryRun(Base):
@@ -146,6 +149,8 @@ class DiscoveryRun(Base):
     started_at: Mapped[datetime] = mapped_column(default=utcnow)
     ended_at: Mapped[datetime | None]
     error: Mapped[str | None]
+    found: Mapped[int | None]
+    added: Mapped[int | None]
 
 
 class Match(Base):

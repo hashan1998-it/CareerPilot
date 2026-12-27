@@ -18,7 +18,7 @@ def test_health_reports_database_and_schema(client):
         "version": "0.1.0",
         "status": "ok",
         "database": "ok",
-        "schema_revision": "0001",
+        "schema_revision": "0002",
     }
 
 

@@ -13,7 +13,7 @@ export function DashboardPage() {
         {(data) => (
           <div className="space-y-6">
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat to="/jobs" label="New jobs" note="Last 7 days" value={data.new_jobs} />
+              <Stat to="/jobs" label="New jobs" note="In Sri Lanka, last 7 days" value={data.new_jobs} />
               <Stat
                 to="/jobs"
                 label="Strong matches"
@@ -36,7 +36,7 @@ export function DashboardPage() {
             <Section title="Job sources">
               {data.sources.length === 0 ? (
                 <EmptyState title="No job sources yet">
-                  Sources will appear here once job discovery is added.
+                  CareerPilot has no job sources to check.
                 </EmptyState>
               ) : (
                 <ul className="divide-y divide-border">
@@ -72,7 +72,7 @@ function SourceRow({ source }: { source: SourceHealth }) {
   const [text, variant] = describe(source);
   return (
     <li className="flex flex-wrap justify-between gap-2 py-3 first:pt-0 last:pb-0">
-      <span className="font-medium">{source.key}</span>
+      <span className="font-medium">{source.name}</span>
       <span className="flex items-center gap-3 text-muted-foreground">
         {source.last_run_at && new Date(source.last_run_at).toLocaleString()}
         <Badge variant={variant}>{text}</Badge>
@@ -81,7 +81,10 @@ function SourceRow({ source }: { source: SourceHealth }) {
   );
 }
 
-function describe({ enabled, last_status }: SourceHealth): [string, "secondary" | "outline" | "destructive"] {
+export function describe({
+  enabled,
+  last_status,
+}: Pick<SourceHealth, "enabled" | "last_status">): [string, "secondary" | "outline" | "destructive"] {
   if (!enabled) return ["Turned off", "outline"];
   switch (last_status) {
     case null:

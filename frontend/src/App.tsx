@@ -5,6 +5,9 @@ import { getSettings } from "./api";
 import { EmptyState, PageHeader } from "./components/page";
 import { Toaster } from "./components/ui/sonner";
 import { DashboardPage } from "./pages/DashboardPage";
+import { AddJobPage } from "./pages/jobs/AddJobPage";
+import { JobPage } from "./pages/jobs/JobPage";
+import { JobsPage } from "./pages/jobs/JobsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Shell } from "./Shell";
@@ -12,7 +15,6 @@ import { applyTheme } from "./theme";
 
 /** Pages whose features arrive in later phases. They say so instead of showing sample data. */
 const UPCOMING = [
-  ["/jobs", "Discover Jobs", "Vacancies from your job sources will be listed here."],
   ["/saved", "Saved Jobs", "Jobs you save will be listed here."],
   ["/applications", "Applications", "You will track each application and its history here."],
   ["/documents", "Documents", "Your tailored CVs and cover letters will be kept here."],
@@ -23,6 +25,9 @@ const ROUTES = createRoutesFromElements(
   <Route element={<Shell />}>
     <Route index element={<DashboardPage />} />
     <Route path="/settings" element={<SettingsPage />} />
+    <Route path="/jobs" element={<JobsPage />} />
+    <Route path="/jobs/new" element={<AddJobPage />} />
+    <Route path="/jobs/:id" element={<JobPage />} />
     <Route path="/profile" element={<ProfilePage />} />
     {UPCOMING.map(([path, title, text]) => (
       <Route

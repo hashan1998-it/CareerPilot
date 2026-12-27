@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { useLoad } from "../useLoad";
+import { JobSourceSettings } from "./JobSourceSettings";
 
 export function SettingsPage() {
   const [settings, retrySettings] = useLoad(getSettings);
@@ -20,11 +21,9 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="space-y-6">
-        <Section title="Appearance">
-          <Loaded state={settings} retry={retrySettings}>
-            {(data) => <ThemeSetting initial={data} />}
-          </Loaded>
-        </Section>
+        <Loaded state={settings} retry={retrySettings}>
+          {(data) => <SavedSettings initial={data} />}
+        </Loaded>
         <Section title="App status">
           <Loaded state={health} retry={retryHealth}>
             {(data) => (
@@ -44,8 +43,26 @@ export function SettingsPage() {
   );
 }
 
-function ThemeSetting({ initial }: { initial: Settings }) {
+/** Settings are saved together, so the sections share one copy. */
+function SavedSettings({ initial }: { initial: Settings }) {
   const [settings, setSettings] = useState(initial);
+  return (
+    <>
+      <Section title="Appearance">
+        <ThemeSetting settings={settings} setSettings={setSettings} />
+      </Section>
+      <JobSourceSettings settings={settings} onChange={setSettings} />
+    </>
+  );
+}
+
+function ThemeSetting({
+  settings,
+  setSettings,
+}: {
+  settings: Settings;
+  setSettings: (settings: Settings) => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

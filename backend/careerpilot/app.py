@@ -9,9 +9,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from careerpilot.api import dashboard, health, profile, settings
+from careerpilot.api import dashboard, health, jobs, profile, settings, sources
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
+from careerpilot.discovery.service import DiscoveryService
 from careerpilot.errors import install_error_handlers
 from careerpilot.security import LocalOnlyMiddleware, content_security_policy
 
@@ -23,10 +24,14 @@ NOT_BUILT = "<h1>CareerPilot</h1><p>The interface has not been built. Run setup.
 def create_app(config: Config) -> FastAPI:
     engine = make_engine(config.db_path)
     migrate(engine, config)
+    discovery = DiscoveryService(engine)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if config.discovery:
+            discovery.start()
         yield
+        discovery.stop()
         engine.dispose()
 
     app = FastAPI(
@@ -38,12 +43,15 @@ def create_app(config: Config) -> FastAPI:
         redoc_url=None,
     )
     app.state.engine = engine
+    app.state.discovery = discovery
     app.add_middleware(LocalOnlyMiddleware, config=config)
     install_error_handlers(app)
     app.include_router(health.router, prefix=API)
     app.include_router(settings.router, prefix=API)
     app.include_router(dashboard.router, prefix=API)
     app.include_router(profile.router, prefix=API)
+    app.include_router(jobs.router, prefix=API)
+    app.include_router(sources.router, prefix=API)
     _serve_interface(app, config)
     return app
 

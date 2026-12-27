@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from careerpilot.models import (
@@ -15,12 +16,16 @@ from careerpilot.models import (
 
 
 def test_empty_database(client):
-    assert client.get("/api/v1/dashboard").json() == {
+    body = client.get("/api/v1/dashboard").json()
+    sources = body.pop("sources")
+    assert [source["name"] for source in sources[:2]] == ["ITPro.lk", "Dijital Team"]
+    assert {source["last_status"] for source in sources} == {None}
+    assert "manual" not in [source["key"] for source in sources]
+    assert body == {
         "new_jobs": 0,
         "strong_matches": 0,
         "active_applications": 0,
         "reminders_due": 0,
-        "sources": [],
     }
 
 
@@ -29,10 +34,11 @@ def test_counts_only_what_needs_attention(client):
     day = timedelta(days=1)
     with Session(client.app.state.engine) as session:
         jobs = [
-            Job(title="new"),
-            Job(title="also new"),
-            Job(title="new but expired", state="expired"),
-            Job(title="old", first_seen=now - 8 * day),
+            Job(title="new", country="Sri Lanka"),
+            Job(title="also new", country="Sri Lanka"),
+            Job(title="abroad"),
+            Job(title="new but expired", country="Sri Lanka", state="expired"),
+            Job(title="old", country="Sri Lanka", first_seen=now - 8 * day),
         ]
         session.add_all([*jobs, Profile(verified_json={}, version=2)])
         session.flush()
@@ -48,11 +54,11 @@ def test_counts_only_what_needs_attention(client):
                 match(jobs[0], score=75),
                 match(jobs[1], score=74.9),
                 match(jobs[1], version=1),
-                match(jobs[2]),
-                match(jobs[3], eligibility="fail"),
+                match(jobs[3]),
+                match(jobs[4], eligibility="fail"),
                 applied,
                 Application(job_id=jobs[1].id, status="saved"),
-                Application(job_id=jobs[2].id, status="rejected"),
+                Application(job_id=jobs[3].id, status="rejected"),
             ]
         )
         session.flush()
@@ -73,18 +79,18 @@ def test_counts_only_what_needs_attention(client):
 def test_sources_show_their_latest_run(client):
     now = utcnow()
     with Session(client.app.state.engine) as session:
-        ran, never = Source(key="a-ran"), Source(key="b-never", enabled=False)
-        session.add_all([ran, never])
-        session.flush()
+        ran = session.scalars(select(Source).where(Source.key == "itpro")).one()
+        session.scalars(select(Source).where(Source.key == "remoteok")).one().enabled = False
         session.add(DiscoveryRun(source_id=ran.id, status="succeeded", started_at=now))
         session.flush()
         session.add(DiscoveryRun(source_id=ran.id, status="failed", started_at=now))
         session.commit()
-    first, second = client.get("/api/v1/dashboard").json()["sources"]
-    assert (first["key"], first["last_status"]) == ("a-ran", "failed")
-    assert first["last_run_at"].endswith("Z")
-    assert second == {
-        "key": "b-never",
+    sources = {item["key"]: item for item in client.get("/api/v1/dashboard").json()["sources"]}
+    assert sources["itpro"]["last_status"] == "failed"
+    assert sources["itpro"]["last_run_at"].endswith("Z")
+    assert sources["remoteok"] == {
+        "key": "remoteok",
+        "name": "Remote OK",
         "enabled": False,
         "last_status": None,
         "last_run_at": None,

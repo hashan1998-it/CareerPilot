@@ -122,6 +122,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pydantic" },
     { name = "pymupdf" },
     { name = "python-docx" },
@@ -132,7 +133,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "reportlab" },
@@ -143,6 +143,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20,<2" },
     { name = "fastapi", specifier = ">=0.168,<1" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "pydantic", specifier = ">=2.14,<3" },
     { name = "pymupdf", specifier = ">=2.3,<3" },
     { name = "python-docx", specifier = ">=1.2,<2" },
@@ -153,7 +154,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.29" },
     { name = "mypy" },
     { name = "pytest", specifier = ">=9.2" },
     { name = "reportlab", specifier = ">=5.2.0" },

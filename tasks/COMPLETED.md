@@ -3,3 +3,4 @@
 - Phase 01: foundation (backend, database and migrations, launcher, configuration), 2026-12-27.
 - Phase 02: app shell, dashboard, themes and shared UI, 2026-12-27.
 - Phase 03: CV import, verified profile and job preferences, 2026-12-27.
+- Phase 04: job sources, background checks, duplicates, job list and manual import, 2026-12-27.

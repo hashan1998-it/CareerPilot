@@ -17,11 +17,13 @@ export default defineConfig({
   projects: [
     { name: "shell", testMatch: "shell.spec.ts" },
     { name: "saved-settings", testMatch: "theme.spec.ts", dependencies: ["shell"] },
+    { name: "jobs", testMatch: "jobs.spec.ts", dependencies: ["saved-settings"] },
     { name: "profile", testMatch: "profile.spec.ts", dependencies: ["saved-settings"] },
   ],
   use: { baseURL: `http://127.0.0.1:${port}`, channel: "msedge" },
   webServer: {
-    command: '"../backend/.venv/Scripts/python.exe" -m careerpilot --no-browser',
+    // The real launcher and background checks, with invented job sites instead of the internet.
+    command: '"../backend/.venv/Scripts/python.exe" ../backend/tests/e2e_server.py --no-browser',
     url: `http://127.0.0.1:${port}/api/v1/health`,
     env: { CAREERPILOT_PORT: String(port), CAREERPILOT_DATA_DIR: process.env.E2E_DATA_DIR },
     reuseExistingServer: false,

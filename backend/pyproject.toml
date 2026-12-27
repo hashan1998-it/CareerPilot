@@ -12,12 +12,12 @@ dependencies = [
     "pymupdf>=2.3,<3",
     "python-docx>=1.2,<2",
     "python-multipart>=0.0.37",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.2",
-    "httpx>=0.29",
     "ruff",
     "mypy",
     "reportlab>=5.2.0",

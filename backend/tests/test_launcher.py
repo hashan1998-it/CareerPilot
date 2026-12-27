@@ -25,6 +25,7 @@ def launch(tmp_path):
     env = os.environ | {
         "CAREERPILOT_DATA_DIR": str(tmp_path / "data with space"),
         "CAREERPILOT_PORT": str(port),
+        "CAREERPILOT_DISCOVERY": "off",  # Tests must never contact the real job sites.
     }
     started = []
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ApiError, type Preferences, savePreferences, type WorkMode } from "../../api";
 import {
+  Choice,
   Confirm,
   fromLines,
   listError,
@@ -14,13 +15,6 @@ import {
 import { Section } from "../../components/page";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Label } from "../../components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../components/ui/select";
 
 const WORK_MODES: [WorkMode, string][] = [
   ["onsite", "On site"],
@@ -214,36 +208,5 @@ export function PreferencesForm({
       </form>
       <Confirm question={question} close={() => setQuestion(null)} />
     </>
-  );
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: Record<T, string>;
-  onChange: (value: T) => void;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={(next) => onChange(next as T)}>
-        <SelectTrigger id={id} className="mt-2 w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper">
-          {(Object.entries(options) as [T, string][]).map(([key, text]) => (
-            <SelectItem key={key} value={key}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   );
 }

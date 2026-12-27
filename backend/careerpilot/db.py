@@ -11,6 +11,7 @@ from alembic.config import Config as AlembicConfig
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import URL, Engine, create_engine, event
+from sqlalchemy.orm import Session
 
 from careerpilot.config import Config
 
@@ -34,6 +35,11 @@ def make_engine(db_path: Path) -> Engine:
         cursor.close()
 
     return engine
+
+
+def begin_write(session: Session) -> None:
+    """Take the write lock before reading, so that nothing changes between read and write."""
+    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def alembic_config() -> AlembicConfig:

@@ -58,7 +58,7 @@ def test_downgrade_and_upgrade_again(engine, config):
         command.downgrade(cfg, "base")
     assert set(inspect(engine).get_table_names()) == {"alembic_version"}
     db.migrate(engine, config)
-    assert db.current_revision(engine) == "0001"
+    assert db.current_revision(engine) == "0002"
 
 
 def test_newer_database_is_refused_and_left_alone(engine, config):
@@ -78,9 +78,9 @@ def next_migration(monkeypatch, tmp_path):
 
         folder = tmp_path / "migrations"
         shutil.copytree(db.MIGRATIONS, folder, ignore=shutil.ignore_patterns("__pycache__"))
-        (folder / "versions" / "0002_synthetic.py").write_text(
+        (folder / "versions" / "0003_synthetic.py").write_text(
             "import sqlalchemy as sa\nfrom alembic import op\n"
-            "revision = '0002'\ndown_revision = '0001'\n"
+            "revision = '0003'\ndown_revision = '0002'\n"
             "def upgrade():\n"
             "    with op.batch_alter_table('jobs', recreate='always') as batch:\n"
             "        batch.add_column(sa.Column('synthetic', sa.String()))\n"
@@ -105,14 +105,14 @@ def test_upgrade_backs_up_first_and_keeps_child_rows(engine, config, next_migrat
     seed_job_with_source(engine)
     next_migration()
     db.migrate(engine, config)
-    assert db.current_revision(engine) == "0002"
+    assert db.current_revision(engine) == "0003"
     with Session(engine) as session:
         assert len(session.scalars(select(JobSource)).all()) == 1
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
     (backup,) = config.backup_dir.iterdir()
     with closing(sqlite3.connect(backup)) as copy:
-        assert copy.execute("SELECT version_num FROM alembic_version").fetchone() == ("0001",)
+        assert copy.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002",)
         assert copy.execute("SELECT title FROM jobs").fetchall() == [("Synthetic Engineer",)]
 
 
@@ -124,7 +124,7 @@ def test_failed_or_damaging_upgrade_is_undone(engine, config, next_migration, ex
     next_migration(extra)
     with pytest.raises(RuntimeError):
         db.migrate(engine, config)
-    assert db.current_revision(engine) == "0001"
+    assert db.current_revision(engine) == "0002"
     assert "synthetic" not in {c["name"] for c in inspect(engine).get_columns("jobs")}
     with Session(engine) as session:
         assert len(session.scalars(select(Job)).all()) == 1

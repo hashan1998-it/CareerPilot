@@ -15,6 +15,7 @@ export interface Settings {
 
 export interface SourceHealth {
   key: string;
+  name: string;
   enabled: boolean;
   last_status: "running" | "succeeded" | "failed" | "interrupted" | null;
   last_run_at: string | null;
@@ -83,6 +84,62 @@ export interface Preferences {
   eligibility: { countries: string[]; willing_to_relocate: boolean | null };
 }
 
+export type JobMode = WorkMode | "unknown";
+
+/** Null and "unknown" mean that the source did not say. */
+export interface Job {
+  id: number;
+  title: string;
+  company: string | null;
+  country: string | null;
+  city: string | null;
+  location_text: string | null;
+  work_mode: JobMode;
+  employment_type: string | null;
+  salary: {
+    min: number | null;
+    max: number | null;
+    currency: string | null;
+    period: string | null;
+  } | null;
+  published_at: string | null;
+  expires_at: string | null;
+  first_seen: string;
+  last_seen: string;
+  state: "active" | "expired" | "archived";
+  listings: { source: string; name: string; url: string | null }[];
+}
+
+export interface JobDetail extends Job {
+  description: string | null;
+}
+
+export interface NewJob {
+  title: string;
+  company: string;
+  url: string;
+  country: string;
+  city: string;
+  work_mode: JobMode;
+  description: string;
+}
+
+export interface JobSource {
+  id: number;
+  key: string;
+  name: string;
+  homepage: string | null;
+  kind: "feed" | "employer";
+  enabled: boolean;
+  activity: "idle" | "waiting" | "running";
+  last_status: SourceHealth["last_status"];
+  last_run_at: string | null;
+  last_error: string | null;
+  found: number | null;
+  added: number | null;
+  next_run_at: string | null;
+}
+
 /** Problems by field, for example `experience.0.title`. */
 export type FieldErrors = Record<string, string>;
 
@@ -138,18 +195,31 @@ export const getProfile = (signal: AbortSignal) => request<SavedProfile>("/profi
 export const getPreferences = (signal: AbortSignal) =>
   request<Preferences>("/preferences", { signal });
 
-const put = <T>(path: string, body: unknown) =>
+export const getJobs = (query: URLSearchParams, signal: AbortSignal) =>
+  request<{ total: number; items: Job[] }>(`/jobs?${query}`, { signal });
+export const getJob = (id: string, signal: AbortSignal) =>
+  request<JobDetail>(`/jobs/${encodeURIComponent(id)}`, { signal });
+export const getSources = (signal?: AbortSignal) => request<JobSource[]>("/sources", { signal });
+
+const send = <T>(method: "PUT" | "POST" | "PATCH", path: string, body: unknown) =>
   request<T>(path, {
-    method: "PUT",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-export const saveSettings = (settings: Settings) => put<Settings>("/settings", settings);
+export const saveSettings = (settings: Settings) => send<Settings>("PUT", "/settings", settings);
 export const saveProfile = (version: number, profile: Profile) =>
-  put<SavedProfile>("/profile", { version, profile });
+  send<SavedProfile>("PUT", "/profile", { version, profile });
 export const savePreferences = (preferences: Preferences) =>
-  put<Preferences>("/preferences", preferences);
+  send<Preferences>("PUT", "/preferences", preferences);
+
+export const addJob = (job: NewJob) =>
+  send<{ id: number; created: boolean }>("POST", "/jobs/import", job);
+export const setSourceEnabled = (id: number, enabled: boolean) =>
+  send<JobSource>("PATCH", `/sources/${id}`, { enabled });
+export const checkSources = () =>
+  send<{ started: number[]; recent: number[] }>("POST", "/discovery/runs", {});
 
 /** Reads a CV on this PC and proposes details. Nothing is saved. */
 export function importCv(file: File) {

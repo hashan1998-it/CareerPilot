@@ -14,6 +14,7 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Textarea } from "./ui/textarea";
 
 /** Form pieces shared by the profile and the preferences. */
@@ -87,6 +88,37 @@ export function FieldError({ id, children }: { id: string; children?: string }) 
     <p id={id} className="mt-1 text-sm text-destructive">
       {children}
     </p>
+  );
+}
+
+export function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Record<T, string>;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value} onValueChange={(next) => onChange(next as T)}>
+        <SelectTrigger id={id} className="mt-2 w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {(Object.entries(options) as [T, string][]).map(([key, text]) => (
+            <SelectItem key={key} value={key}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

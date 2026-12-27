@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from careerpilot.api.deps import SessionDep
+from careerpilot.db import begin_write
 from careerpilot.errors import AppError
 from careerpilot.models import Preferences, Profile
 from careerpilot.profile.extract import MAX_FILE_BYTES, extract_text
@@ -60,7 +61,7 @@ def read_profile(session: SessionDep) -> SavedProfile:
 @router.put("/profile")
 def save_profile(update: ProfileUpdate, session: SessionDep) -> SavedProfile:
     """Save facts the user has confirmed. The version changes only when the facts do."""
-    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(session)
     row = _row_for_update(session)
     if row.version != update.version:
         raise AppError(
@@ -108,7 +109,7 @@ def read_preferences(session: SessionDep) -> PreferencesData:
 
 @router.put("/preferences")
 def save_preferences(preferences: PreferencesData, session: SessionDep) -> PreferencesData:
-    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(session)
     row = _row_for_update(session)
     session.merge(Preferences(profile_id=row.id, **preferences.model_dump(mode="json")))
     session.commit()
