@@ -224,6 +224,7 @@ test("the preview shows the pages, and the list names each document", async () =
   await userEvent.click(await screen.findByRole("tab", { name: "Preview" }));
   expect(await screen.findByRole("img", { name: /Page 1 of 12/ })).toBeVisible();
   expect(screen.getByText(/Only the first 1 are shown/)).toBeVisible();
+  expect(screen.getByText(/shorten the summary first/)).toBeVisible();
   replies["GET /documents"] = { body: [DOCUMENT] };
   await userEvent.click(screen.getByRole("link", { name: "Documents" }));
   expect(await screen.findByRole("link", { name: "CV for Synthetic Engineer" })).toBeVisible();

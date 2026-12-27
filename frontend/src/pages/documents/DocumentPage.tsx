@@ -185,7 +185,7 @@ function Editor({ document }: { document: CareerDocument }) {
           </form>
         </TabsContent>
         <TabsContent value="preview" className="mt-4">
-          <Preview id={document.id} />
+          <Preview id={document.id} isCv={document.kind === "cv"} />
         </TabsContent>
       </Tabs>
       <Confirm question={question} close={() => setQuestion(null)} />
@@ -312,7 +312,7 @@ function LetterFields({
   );
 }
 
-function Preview({ id }: { id: number }) {
+function Preview({ id, isCv }: { id: number; isCv: boolean }) {
   const load = useCallback((signal: AbortSignal) => getPreview(id, signal), [id]);
   const [state, retry] = useLoad(load);
   return (
@@ -324,6 +324,12 @@ function Preview({ id }: { id: number }) {
             text and may break pages elsewhere.
             {pages.length < total && ` Only the first ${pages.length} are shown.`}
           </p>
+          {isCv && total > 1 && (
+            <p className="text-sm">
+              To fit your CV on one page, shorten the summary first, then remove the least relevant
+              lines.
+            </p>
+          )}
           {pages.map((page, index) => (
             <img
               key={index}

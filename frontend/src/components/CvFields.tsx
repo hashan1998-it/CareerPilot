@@ -247,7 +247,7 @@ export function CvFields({
         <div className="space-y-4">
           <TextField
             label="Skills"
-            hint="One per line. For a group, write a line such as Testing: Vitest, Playwright."
+            hint="One per line. For a group, write a line such as Testing: Vitest, Playwright. The group Soft skills gets its own heading."
             multiline
             value={form.skills}
             error={skillError(errors, prefix)}

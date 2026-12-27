@@ -32,7 +32,8 @@ HEADINGS = {
     "education": "education|academic background|academic qualifications|educational background|"
     "educational qualifications|education and training|qualifications|education & training",
     "skills": "skills|technical skills|key skills|core skills|core competencies|"
-    "professional skills|skills & tools|technologies|soft skills|skills and tools|tech stack",
+    "professional skills|skills & tools|technologies|skills and tools|tech stack",
+    "soft_skills": "soft skills|interpersonal skills|personal skills",
     "certifications": "certifications|certificates|licenses & certifications|"
     "professional qualifications|courses|certifications and courses|licences & certifications",
     "languages": "languages|language skills|languages known",
@@ -157,6 +158,9 @@ def parse_cv(text: str, bold: Sequence[BoldLine] = ()) -> Draft:
             summary, leftover = " ".join(leftover[first:]), leftover[:first]
     bold_lines = {line.text for line in bold if line.words == [line.text]}
     skills, groups = _skills(sections.get("skills", []), bold_lines)
+    if soft := _items(sections.get("soft_skills", []), split_groups=True):
+        groups.append({"name": "Soft skills", "skills": soft})
+        skills = [*skills, *soft]
     scores, study_lines = _scores(sections.get("education", []))
     projects, lost_projects = _projects(sections.get("projects", []))
     achievements, lost_achievements = _achievements(sections.get("achievements", []))
@@ -499,7 +503,7 @@ def _items(lines: list[Line], split_groups: bool = False) -> list[str]:
         text = re.sub(r"^[^:,|]{2,40}:\s*", "", line.text) if split_groups else line.text
         # Commas inside brackets belong to the item: "AWS (EC2, S3)".
         pattern = r"[,;|•·]\s*(?![^()]*\))" if split_groups else r"\s*[|•]\s*"
-        items += [piece.strip(" .") for piece in re.split(pattern, text)]
+        items += [piece.strip().strip(" .") for piece in re.split(pattern, text)]
     return [item for item in items if item]
 
 

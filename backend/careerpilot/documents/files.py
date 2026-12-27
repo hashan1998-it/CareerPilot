@@ -36,23 +36,45 @@ _NOT_IN_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 _SITES = {"linkedin.com": "LinkedIn", "github.com": "GitHub", "gitlab.com": "GitLab"}
 
-# What a row is, with its text size and the space above it, in points.
 Style = Literal[
-    "name", "headline", "contact", "rule", "heading", "entry", "second", "text", "bullet",
-    "skills", "people", "subject", "spaced",
+    "name", "headline", "contact", "rule", "heading", "entry", "project", "study", "second",
+    "text", "bullet", "skills", "people", "subject", "spaced",
 ]  # fmt: skip
-_LOOK: dict[Style, tuple[float, float]] = {
-    "name": (21, 0), "headline": (13.5, 0), "contact": (10, 2.5), "rule": (10, 12),
-    "heading": (11.5, 13), "entry": (11, 7), "second": (10, 1.5), "text": (10, 5),
-    "bullet": (10, 3.7), "skills": (10, 0.6), "people": (10, 4), "subject": (11, 9),
-    "spaced": (10, 14),
+_SIZES: dict[Style, float] = {
+    "name": 21, "headline": 13.5, "heading": 11.5, "entry": 11, "project": 11, "study": 11,
+    "subject": 11,
 }  # fmt: skip
+TEXT_SIZE = 10.0
+
+# The space above a row in points, and how much of the spare height of a page it takes. These are
+# the measures of the owner's own LaTeX template, less what is already part of a line's height.
+Gap = tuple[float, float]
+_GAPS: dict[Style, Gap] = {
+    "headline": (-3.7, 0), "contact": (1, 0), "rule": (5.9, 2), "heading": (5.6, 8),
+    "entry": (3.1, 4), "project": (2.1, 3), "study": (3.1, 4), "second": (0.7, 0),
+    "text": (1.6, 2), "bullet": (1.6, 2), "people": (4, 2), "subject": (9, 0), "spaced": (14, 0),
+}  # fmt: skip
+_GAPS_AFTER: dict[tuple[Style, Style], Gap] = {
+    ("headline", "contact"): (3, 0),
+    ("rule", "text"): (4.2, 3),
+    ("heading", "entry"): (2.7, 5.5),
+    ("heading", "project"): (1.6, 4.5),
+    ("heading", "study"): (-1.1, 1.5),
+    ("heading", "bullet"): (0.8, 3.5),
+    ("heading", "skills"): (1, 1.5),
+    ("heading", "people"): (-1.2, 1.5),
+    ("heading", "text"): (-1, 1.5),
+}
+_LIST_END: Gap = (2, 2)
+MOST_STRETCH = 1.5  # A short CV keeps some empty space at the end instead of wide gaps.
 LINE_HEIGHT = 1.28
 SIDE = 36.0
-TOP, BOTTOM = 26.0, 16.0
+TOP, BOTTOM = 25.8, 17.0
+PHOTO_TOP = 24.9
 SKILLS_COLUMN = 122.5
 BULLET_COLUMN, BULLET_TEXT = 5.0, 15.0
 PHOTO = 78.0
+SOFT_SKILLS = "soft skills"
 
 
 @dataclass(frozen=True)
@@ -113,6 +135,29 @@ def rows(content: Content) -> list[Row]:
     return [row for row in result if row.left or row.right or row.style == "rule"]
 
 
+def _size(style: Style) -> float:
+    return _SIZES.get(style, TEXT_SIZE)
+
+
+def _gap(before: Style | None, row: Style) -> Gap:
+    if before is None:
+        return 0, 0
+    space, share = _GAPS_AFTER.get((before, row)) or _GAPS.get(row, (0, 0))
+    if before == "bullet" != row:
+        return space + _LIST_END[0], share + _LIST_END[1]
+    return space, share
+
+
+def _needed(found: list[Row], index: int) -> float:
+    """The height that must be free: a heading stays with what follows it."""
+    row = found[index]
+    texts = ("".join(span.text for span in side) for side in (row.left, row.right))
+    height = (1 + max(text.count("\n") for text in texts)) * _size(row.style) * LINE_HEIGHT
+    if row.style in ("heading", "entry", "project", "study") and index + 1 < len(found):
+        height += max(0, _gap(row.style, found[index + 1].style)[0]) + _needed(found, index + 1)
+    return height
+
+
 def _head(content: Content) -> list[Row]:
     email = Span(content.email or "", url=f"mailto:{content.email}")
     contact = _joined([Span(content.location), email, Span(content.phone)])
@@ -147,24 +192,31 @@ def _cv(cv: ProfileData) -> list[Row]:
         for project in cv.projects:
             left = _joined([Span(project.name, bold=True), Span(project.technologies, italic=True)])
             links = _joined(_link(link, "Live demo") for link in project.links)
-            result += [Row("entry", left, links), *_details(project.description)]
-    if cv.skills:
-        result.append(_heading("Technical skills" if cv.skill_groups else "Skills"))
-        grouped = {skill.casefold() for group in cv.skill_groups for skill in group.skills}
-        for group in cv.skill_groups:
+            result += [Row("project", left, links), *_details(project.description)]
+    soft = [group for group in cv.skill_groups if group.name.casefold() == SOFT_SKILLS]
+    groups = [group for group in cv.skill_groups if group not in soft]
+    grouped = {skill.casefold() for group in cv.skill_groups for skill in group.skills}
+    others = ", ".join(skill for skill in cv.skills if skill.casefold() not in grouped)
+    if groups or others:
+        result.append(_heading("Technical skills" if groups else "Skills"))
+        for group in groups:
             values = Span(", ".join(group.skills))
             result.append(Row("skills", [Span(group.name, bold=True)], [values]))
-        others = ", ".join(skill for skill in cv.skills if skill.casefold() not in grouped)
-        if others and cv.skill_groups:
+        if others and groups:
             result.append(Row("skills", [Span("Other", bold=True)], [Span(others)]))
         elif others:
             result.append(Row("text", [Span(others)]))
+    for group in soft:
+        result.append(_heading(group.name))
+        # Skills stay in one piece at the end of a line.
+        names = [f"•\u00a0{skill}".replace(" ", "\u00a0") for skill in group.skills]
+        result.append(Row("text", [Span("\u2003 ".join(names))]))
     if cv.education:
         result.append(_heading("Education"))
         for study in cv.education:
             left = _joined([Span(study.qualification, bold=True), Span(study.grade, italic=True)])
             years = Span(_period(study.start, study.end), italic=True)
-            result.append(Row("entry", left, [Span(study.score, bold=True)]))
+            result.append(Row("study", left, [Span(study.score, bold=True)]))
             result.append(Row("second", [Span(study.institution)], [years]))
             result += _details(study.details)
     for title, names in (("Certifications", cv.certifications), ("Languages", cv.languages)):
@@ -288,10 +340,12 @@ def _usual_characters(document: Any) -> None:
 
 
 class _Layout:
-    """Places rows from top to bottom. `scale` makes everything a little smaller."""
+    """Places rows from top to bottom. `stretch` spreads the spare height over the gaps."""
 
-    def __init__(self, scale: float) -> None:
-        self.scale = scale
+    def __init__(self, stretch: float) -> None:
+        self.stretch = stretch
+        self.shares = 0.0
+        self.before: Style | None = None
         self.page = pymupdf.paper_rect("a4")
         self.left, self.end = SIDE, self.page.x1 - SIDE
         self.buffer = io.BytesIO()
@@ -348,20 +402,25 @@ class _Layout:
         else:
             self.links.append(link)
 
-    def add(self, row: Row, has_photo: bool) -> None:
-        size, space = (value * self.scale for value in _LOOK[row.style])
+    @property
+    def spare(self) -> float:
+        return float(self.page.y1) - BOTTOM - self.y
+
+    def add(self, row: Row, needed: float, has_photo: bool) -> None:
+        size = _size(row.style)
         if self.y > TOP:
-            self.y += space
-        # Keep a heading together with what follows, and short rows in one piece.
-        needed = {"heading": 62, "entry": 40, "people": 66}.get(row.style, 26) * self.scale
-        if self.y + needed > self.page.y1 - BOTTOM:
+            space, share = _gap(self.before, row.style)
+            self.shares += share
+            self.y += space + share * self.stretch
+        self.before = row.style
+        if needed > self.spare:
             self._new_page()
         left, end = self.left, self.end
         if row.style == "rule":
-            photo_end = TOP + PHOTO + 6 if has_photo else 0
-            self.y = max(self.y, photo_end)
+            if has_photo:
+                space, share = _GAPS["rule"]
+                self.y = max(self.y, PHOTO_TOP + PHOTO + space + share * self.stretch)
             self.rules.append((self.pages - 1, self.y, 1.2))
-            self.y += 3
             return
         start = self.y
         if row.style in ("name", "headline", "contact"):
@@ -369,7 +428,7 @@ class _Layout:
             room = PHOTO + 8 if has_photo else 0
             self.y = self._draw(self._story(row.left, size, "center"), left + room, end - room)
         elif row.style == "skills":
-            middle = left + SKILLS_COLUMN * self.scale
+            middle = left + SKILLS_COLUMN
             label = self._draw(self._story(row.left, size, "left"), left, middle - 6)
             page = self.pages
             self.y = start
@@ -400,7 +459,7 @@ class _Layout:
                 bottom = max(bottom, self._draw(self._story(row.right, size, "right"), side, end))
             self.y = bottom
         if row.style == "heading":
-            self.rules.append((self.pages - 1, self.y - 1.2 * self.scale, 0.6))
+            self.rules.append((self.pages - 1, self.y - 2, 0.6))
 
     def finish(self, title: str, author: str, photo: bytes | None) -> Any:
         self.writer.end_page()
@@ -413,7 +472,7 @@ class _Layout:
             link = {"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(place), "uri": url}
             document[number].insert_link(link)
         if photo:
-            area = pymupdf.Rect(self.end - PHOTO, TOP, self.end, TOP + PHOTO)
+            area = pymupdf.Rect(self.end - PHOTO, PHOTO_TOP, self.end, PHOTO_TOP + PHOTO)
             document[0].insert_image(area, stream=photo)
         document.subset_fonts()  # Otherwise a Sinhala name adds megabytes.
         _usual_characters(document)
@@ -426,20 +485,19 @@ def _pdf_document(content: Content, title: str, photo: bytes | None) -> Any:
     photo = photo if isinstance(content, ProfileData) and content.show_photo else None
     found = rows(content)
 
-    def lay_out(scale: float) -> _Layout:
-        layout = _Layout(scale)
-        for row in found:
-            layout.add(row, photo is not None)
+    def lay_out(stretch: float) -> _Layout:
+        layout = _Layout(stretch)
+        for index, row in enumerate(found):
+            layout.add(row, _needed(found, index), photo is not None)
         return layout
 
-    best = lay_out(1)
-    if 1 < best.pages < 4:
-        # A CV that runs over by a few lines is made slightly smaller to save a page.
-        for scale in (0.97, 0.94, 0.91):
-            smaller = lay_out(scale)
-            if smaller.pages < best.pages:
-                best = smaller
-                break
+    best = lay_out(0)
+    if best.shares:
+        # Fonts and margins never shrink. A CV that is too long is for the user to shorten.
+        full = best.spare / best.shares if best.pages == 1 else 1
+        stretched = lay_out(min(full, MOST_STRETCH) * 0.99)
+        if stretched.pages == best.pages:
+            best = stretched
     return best.finish(title, content.full_name, photo)
 
 
@@ -459,7 +517,8 @@ def preview(content: Content, photo: bytes | None = None) -> tuple[int, list[byt
 # Word
 
 _WORD_STYLES: dict[Style, str] = {
-    "name": "Title", "heading": "Heading 1", "entry": "Heading 2", "bullet": "List Bullet",
+    "name": "Title", "heading": "Heading 1", "entry": "Heading 2", "project": "Heading 2",
+    "study": "Heading 2", "bullet": "List Bullet",
 }  # fmt: skip
 
 
@@ -532,8 +591,12 @@ def to_docx(content: Content, title: str, photo: bytes | None = None) -> bytes:
 
     has_photo = bool(photo and isinstance(content, ProfileData) and content.show_photo)
     paragraph: Any = None
+    before: Style | None = None
     for row in rows(content):
-        size, space = _LOOK[row.style]
+        size = _size(row.style)
+        above, share = _gap(before, row.style)
+        space = max(0, above + share / 2)  # Word cannot spread the spare height by itself.
+        before = row.style
         if row.style == "rule":
             _underline(paragraph, 10)
             continue
@@ -556,7 +619,7 @@ def to_docx(content: Content, title: str, photo: bytes | None = None) -> bytes:
             paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         if row.style == "bullet":
             look.left_indent, look.first_line_indent = Pt(BULLET_TEXT), Pt(-10)
-        if row.style in ("heading", "entry"):
+        if row.style in ("heading", "entry", "project", "study"):
             look.keep_with_next = True
         _write(paragraph, row.left, size)
         if row.style == "skills":

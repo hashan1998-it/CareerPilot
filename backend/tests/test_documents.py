@@ -33,10 +33,18 @@ PERSON = {
     "links": ["https://github.com/nimal-example"],
     "summary": "Backend developer who builds **booking software** for hotels and ferries in many "
     "different places, and who fixes difficult notification traffic.",
-    "skills": ["Python", "SQL", "Harbour planning (docks, ferries)", "Playwright"],
+    "skills": [
+        "Python",
+        "SQL",
+        "Harbour planning (docks, ferries)",
+        "Playwright",
+        "Teamwork",
+        "Clear writing",
+    ],
     "skill_groups": [
         {"name": "Languages & Data", "skills": ["Python", "SQL"]},
         {"name": "Work", "skills": ["Harbour planning (docks, ferries)", "Playwright"]},
+        {"name": "Soft skills", "skills": ["Teamwork", "Clear writing"]},
     ],
     "experience": [
         {
@@ -158,7 +166,7 @@ def test_both_files_open_and_say_the_same(kind):
     photo = round_photo(cvs.photo())
     pdf, word = to_pdf(content, "Synthetic", photo), to_docx(content, "Synthetic", photo)
     spans = [span.text for row in rows(content) for span in (*row.left, *row.right)]
-    expected = "".join(" ".join(spans).split())
+    expected = "".join(words(" ".join(spans)).split())
     assert printed(pdf).replace(" ", "") == expected
     assert words(extract_text(word).text).replace(" ", "") == expected
     assert printed(pdf) == words(extract_text(word).text)
@@ -198,21 +206,38 @@ def test_the_photo_can_be_left_out():
     )
 
 
-def test_a_cv_that_runs_over_a_little_is_made_smaller():
-    def pages(count):
+def test_fonts_never_shrink_and_spare_height_is_spread():
+    def look(count):
         content = PROFILE.model_copy(deep=True)
         content.experience[0].description = "\n".join(f"Line {n} of many" for n in range(count))
         with pymupdf.open(stream=to_pdf(content, "x"), filetype="pdf") as opened:
-            sizes = {
-                round(span["size"], 1)
-                for block in opened[0].get_text("dict")["blocks"]
+            spans = [
+                span
+                for page in opened
+                for block in page.get_text("dict")["blocks"]
                 for line in block.get("lines", [])
                 for span in line["spans"]
-            }
-            return opened.page_count, max(sizes) == 21
+            ]
+            assert {round(span["size"], 1) for span in spans} == {10, 11, 11.5, 13.5, 21}
+            heading = next(s for s in spans if s["text"] == "WORK EXPERIENCE")
+            return opened.page_count, heading["origin"][1], spans[-1]["bbox"][3]
 
-    # It fits, it fits when smaller, and it is too long, so nothing is squeezed.
-    assert [pages(count) for count in (5, 15, 30)] == [(1, True), (1, False), (2, True)]
+    short, full, long = (look(count) for count in (6, 10, 40))
+    assert (short[0], full[0], long[0]) == (1, 1, 2)
+    assert short[1] > full[1]  # Wider gaps where there is room for them.
+    assert 815 < full[2] < 830  # The text reaches the end of the page.
+
+
+def test_soft_skills_have_their_own_section():
+    found = rows(PROFILE)
+    titles = [row.left[0].text for row in found if row.style == "heading"]
+    assert titles[2:5] == ["TECHNICAL SKILLS", "SOFT SKILLS", "EDUCATION"]
+    only = PROFILE.model_copy(update={"skills": ["Teamwork"], "skill_groups": [
+        PROFILE.skill_groups[-1].model_copy(update={"skills": ["Teamwork"]})
+    ]})  # fmt: skip
+    text = [span.text for row in rows(only) for span in row.left]
+    assert "SOFT SKILLS" in text
+    assert "SKILLS" not in text
 
 
 # Photo
@@ -349,7 +374,8 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
         "Built **booking APIs** with Python",  # Their own words, instead of the invented award.
         "Wrote to nimal@example.com every day",  # Codex left it out.
     ]
-    assert content["skills"] == ["SQL", "Python", "Harbour planning (docks, ferries)", "Playwright"]
+    assert content["skills"][:3] == ["SQL", "Python", "Harbour planning (docks, ferries)"]
+    assert len(content["skills"]) == 6
     assert content["summary"] == "Developer who builds booking APIs with Python."
     assert cv["changes"] == {
         "reworded": [
