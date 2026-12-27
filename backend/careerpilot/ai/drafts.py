@@ -170,10 +170,16 @@ related is not enough.
 - title: one of the candidate's own job titles, or the title in their headline, whichever is \
 closest to the advert. Copy it exactly. focus: the two or three of the candidate's own skills \
 that matter most for the advert, copied exactly.
-- summary: two to four sentences without "I". First who the candidate is and what they do, then \
-the strongest proof for the most important terms, with a number if candidate has one. No empty \
-praise such as "passionate", "hard-working" or "results-driven". Do not work out a number of \
-years. Do not mention what the candidate lacks.
+- summary: two or three sentences without "I", at most 60 words. It answers one question: why \
+this person for this job? First who the candidate is, with the experience that is closest to the \
+job. Then the strongest proof for the two or three most important terms, with a number or result \
+if candidate has one. Each sentence must prove something the advert asks for. Leave out details \
+that the advert does not ask for, even if they are impressive; they stay in the lines below. \
+Prefer proof from paid work. Use a personal project only for an important term that nothing else \
+proves, and never end with a weak or narrow detail. Do not only list tools: say what was done \
+with them. No empty praise such as "passionate", "hard-working" or "results-driven". Do not \
+write that the candidate wants or has done the advert's job if candidate does not say so. Do not \
+work out a number of years. Do not mention what the candidate lacks.
 - skills: the candidate's own skills, copied exactly, the most relevant to the advert first.
 - experience and projects: new wording for their lines. "job", "project" and "line" are the \
 numbers given in the data. Put the projects and the lines that prove the most important terms \
