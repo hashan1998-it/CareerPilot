@@ -1,4 +1,4 @@
-"""Versions of documents. Nothing is ever overwritten."""
+"""Versions of documents. Nothing is ever overwritten; only the user deletes."""
 
 from dataclasses import dataclass
 from typing import Any

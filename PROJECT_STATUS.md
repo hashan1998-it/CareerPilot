@@ -69,6 +69,7 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Skills in an answer that the profile does not mention are found by CareerPilot's own word lists, not by Codex.
 - Only the newest mock interview can be changed. Deleting one also deletes the feedback in `ai_tasks`, because it repeats the answers.
 - Adding an interview date to an untracked job starts tracking it as "Interview"; a status the user already set is not changed.
+- Deleting a document or a version also clears the stored Codex answers for it, because they repeat the text. Older backups still contain it.
 - Backups: `backups.py` and `api/backups.py`. A restore is checked and copied to `restore.db` at once, and replaces the database at the next start, because the background threads keep state in memory. The present data is backed up first; a database that cannot be read is copied as it is. Codex requests that waited in the backup are cancelled.
 - Only names from the list of files in the backups folder are accepted, so a request cannot reach other files.
 - `start.cmd --restore newest` (or a file name) works when the database is too damaged to start.

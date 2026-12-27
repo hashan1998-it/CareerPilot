@@ -212,7 +212,7 @@ class StatusHistory(Base):
 
 
 class Document(Base):
-    """One version. Versions are never changed; saving an edit adds a new one."""
+    """One version. Versions are never changed, only deleted; an edit adds a new one."""
 
     __tablename__ = "documents"
     __table_args__ = (

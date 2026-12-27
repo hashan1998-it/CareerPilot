@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from careerpilot.ai.reports import saved_profile
@@ -227,6 +227,26 @@ def save_document(document_id: int, body: Edit, session: SessionDep) -> Document
     saved = add_version(session, Draft(document.job_id, kind, content, "edited"))
     session.commit()
     return detail(session, saved)
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+def remove_document(document_id: int, session: SessionDep, all_versions: bool = False) -> Response:
+    """Deletes one version, or the whole document."""
+    begin_write(session)
+    document = _document(session, document_id)
+    kind: DocumentKind = "cv" if document.kind == "cv" else "cover_letter"
+    # Codex's answers repeat the text of its drafts. Nothing needs them once a draft is made.
+    session.execute(
+        update(AITask)
+        .where(AITask.job_id == document.job_id, AITask.kind == TASKS[kind])
+        .values(result_json=None)
+    )
+    chosen = Document.id == document.id
+    if all_versions:
+        chosen = (Document.job_id == document.job_id) & (Document.kind == kind)
+    session.execute(delete(Document).where(chosen))
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.get("/documents/{document_id}/preview")

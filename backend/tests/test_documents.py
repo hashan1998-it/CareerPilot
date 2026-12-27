@@ -11,6 +11,8 @@ import pymupdf
 import pytest
 from docx.oxml.ns import qn
 from fake_ai import CV_DRAFT
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from test_ai_tasks import finished, on  # noqa: F401
 from test_reports import add, sent
 
@@ -18,7 +20,7 @@ from careerpilot.ai.drafts import CvDraft, _cv
 from careerpilot.documents.content import Letter, letter
 from careerpilot.documents.facts import Evidence, numbers, review
 from careerpilot.documents.files import file_name, preview, rows, to_docx, to_pdf
-from careerpilot.models import Company, Job
+from careerpilot.models import AITask, Company, Job
 from careerpilot.profile.extract import extract_text
 from careerpilot.profile.markup import plain
 from careerpilot.profile.photo import round_photo
@@ -519,6 +521,31 @@ def test_documents_work_without_codex_and_keep_every_version(ready, ai):
     # The profile itself never changes.
     assert ready.get("/api/v1/profile").json()["profile"]["summary"] == PERSON["summary"]
     assert ai.prompts == []
+
+
+def test_a_version_or_the_whole_document_can_be_deleted(assisted):
+    job_id = add(assisted)
+    first = start(assisted, job_id)
+    draft(assisted, job_id)
+    letter_id = start(assisted, job_id, "cover_letter")["id"]
+    other = start(assisted, add(assisted, "Baker"))["id"]
+    second = latest(assisted, job_id)
+    assert second["version"] == 2
+
+    assert assisted.delete(f"/api/v1/documents/{second['id']}").status_code == 204
+    left = latest(assisted, job_id)
+    assert (left["id"], [version["version"] for version in left["versions"]]) == (first["id"], [1])
+    with Session(assisted.app.state.engine) as session:  # Codex's copy of the draft is gone too.
+        task = session.scalars(select(AITask)).one()
+        assert (task.status, task.result_json) == ("completed", None)
+    assert draft(assisted, job_id)["status"] == "completed"  # A new draft can be asked for.
+
+    path = f"/api/v1/documents/{first['id']}?all_versions=true"
+    assert assisted.delete(path).status_code == 204
+    assert assisted.delete(path).status_code == 404
+    rows = assisted.get("/api/v1/documents").json()
+    assert {row["id"] for row in rows} == {letter_id, other}
+    assert start(assisted, job_id)["version"] == 1
 
 
 def test_invalid_edits_name_the_field(ready):

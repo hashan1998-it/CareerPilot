@@ -609,6 +609,9 @@ export const getDocument = (id: string, signal: AbortSignal) =>
 /** Saves as the newest version. */
 export const saveDocument = (id: number, content: Profile | Letter) =>
   send<CareerDocument>("PATCH", `/documents/${id}`, { content });
+/** One version, or all of them. */
+export const removeDocument = (id: number, all: boolean) =>
+  request<void>(`/documents/${id}?all_versions=${all}`, { method: "DELETE" });
 export const getPreview = (id: number, signal: AbortSignal) =>
   request<{ total: number; pages: string[] }>(`/documents/${id}/preview`, { signal });
 export const downloadAddress = (id: number, format: "pdf" | "docx") =>

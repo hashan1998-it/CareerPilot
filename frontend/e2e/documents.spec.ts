@@ -117,5 +117,9 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
   await expect(page.getByRole("link", { name: /^CV for Synthetic Engineer/ })).toBeVisible();
   await expectAccessible(page);
   await expectFits(page);
+  await page.getByRole("button", { name: /^Delete: Cover letter/ }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Cover letter/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^CV for Synthetic Engineer/ })).toBeVisible();
   expect(problems).toEqual([]);
 });

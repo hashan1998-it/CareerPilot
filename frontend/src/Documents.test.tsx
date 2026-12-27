@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -81,7 +81,8 @@ let replies: Record<string, Reply>;
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const reply = replies[`${init?.method ?? "GET"} ${url.replace("/api/v1", "")}`];
   if (!reply) throw new TypeError("offline");
-  return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
+  const status = reply.status ?? 200;
+  return new Response(status === 204 ? null : JSON.stringify(reply.body), { status });
 });
 const sent = (method: string) =>
   fetchMock.mock.calls
@@ -228,4 +229,36 @@ test("the preview shows the pages, and the list names each document", async () =
   replies["GET /documents"] = { body: [DOCUMENT] };
   await userEvent.click(screen.getByRole("link", { name: "Documents" }));
   expect(await screen.findByRole("link", { name: "CV for Synthetic Engineer" })).toBeVisible();
+});
+
+test("one version is deleted after a question, and the next one opens", async () => {
+  replies["DELETE /documents/12?all_versions=false"] = { status: 204, body: null };
+  replies["GET /documents/11"] = {
+    body: { ...DOCUMENT, ...version(1, "profile"), versions: [version(1, "profile")] },
+  };
+  open("/documents/12");
+  await userEvent.type(await screen.findByLabelText("Summary"), " Unsaved");
+  await userEvent.click(screen.getByRole("button", { name: "Delete this version" }));
+  await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+  expect(screen.getByLabelText("Summary")).toHaveValue("A developer. Unsaved");
+  await userEvent.click(screen.getByRole("button", { name: "Delete this version" }));
+  await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/documents/11"));
+  // The last version can only be deleted as the whole document.
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Delete this version" })).toBeNull(),
+  );
+  expect(await screen.findByRole("button", { name: "Delete the whole CV" })).toBeVisible();
+});
+
+test("a document is deleted from the list", async () => {
+  replies["GET /documents"] = { body: [DOCUMENT] };
+  replies["DELETE /documents/12?all_versions=true"] = { status: 204, body: null };
+  open("/documents");
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Delete: CV for Synthetic Engineer" }),
+  );
+  replies["GET /documents"] = { body: [] };
+  await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("No documents yet")).toBeVisible();
 });

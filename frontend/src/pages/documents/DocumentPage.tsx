@@ -3,12 +3,14 @@ import { useCallback, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import {
+  ApiError,
   type CareerDocument,
   downloadAddress,
   type FieldErrors,
   getDocument,
   getPreview,
   type Letter,
+  removeDocument,
   saveDocument,
 } from "../../api";
 import { CvFields, type Form, fromForm, toForm } from "../../components/CvFields";
@@ -27,7 +29,7 @@ import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
-import { describe, KINDS } from "./format";
+import { askToDelete, describe, KINDS } from "./format";
 
 export function DocumentPage() {
   const { id = "" } = useParams();
@@ -76,6 +78,21 @@ function Editor({ document }: { document: CareerDocument }) {
       toast(`Saved as version ${saved.version}.`);
       await navigate(`/documents/${saved.id}`, { replace: true, state: SAVED });
     });
+
+  async function remove(all: boolean) {
+    try {
+      await removeDocument(document.id, all);
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : "Something went wrong.");
+      return;
+    }
+    const next = all ? undefined : document.versions.find((version) => version.id !== document.id);
+    toast(next ? `Version ${document.version} deleted.` : `${KINDS[document.kind]} deleted.`);
+    await navigate(next ? `/documents/${next.id}` : `/jobs/${document.job_id}?tab=documents`, {
+      replace: true,
+      state: SAVED,
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -188,6 +205,32 @@ function Editor({ document }: { document: CareerDocument }) {
           <Preview id={document.id} isCv={document.kind === "cv"} />
         </TabsContent>
       </Tabs>
+      <div className="flex flex-wrap gap-3">
+        {document.versions.length > 1 && (
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            onClick={() =>
+              setQuestion({
+                title: `Delete version ${document.version}?`,
+                text: "It cannot be brought back. The other versions stay.",
+                confirm: "Delete",
+                cancel: "Keep it",
+                onConfirm: () => void remove(false),
+              })
+            }
+          >
+            Delete this version
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          className="text-destructive"
+          onClick={() => setQuestion({ ...askToDelete(document), onConfirm: () => void remove(true) })}
+        >
+          Delete the whole {document.kind === "cv" ? "CV" : "cover letter"}
+        </Button>
+      </div>
       <Confirm question={question} close={() => setQuestion(null)} />
       <UnsavedGuard dirty={dirty} />
     </div>
