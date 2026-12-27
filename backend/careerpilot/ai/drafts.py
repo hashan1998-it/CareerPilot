@@ -1,11 +1,14 @@
 """Drafts of a CV and a cover letter.
 
 A CV draft follows what works for recruiters: find what decides in the advert, put the proof for it
-where it is read first, write lines as achievements, and ask the user for results that are missing.
+where it is read first, leave out what does not help for this job, write lines as achievements, and
+ask the user for results that are missing.
+
 It can only reword. Codex gets the lines of each job and project with their numbers, and answers
 with new wording for a line. Titles, employers, dates, education and contact details are copied from
 the profile here. A new wording that adds or loses a number, a skill or a strong claim is not used:
-the user's own line stays. The same happens to lines that Codex leaves out.
+the user's own line stays. The same happens to lines that Codex forgets. What it leaves out on
+purpose is shown to the user, and the profile keeps it.
 
 A letter is free text, so it is not changed here. The document page checks its facts.
 """
@@ -43,6 +46,15 @@ MAX_TERM = 60
 MAX_TERMS = 12
 MAX_QUESTIONS = 5
 MAX_HEADLINE = 120
+MIN_LINES = 2  # Of each job and project that has them.
+MIN_SKILLS = 6
+_EMPTY = re.compile(
+    r"\b(?:passionate|(?:highly |self.)motivated|results?.(?:driven|oriented)|proven ability"
+    r"|track record|team player|detail.oriented|hard.?working|fast.paced|cutting.edge|innovative"
+    r"|leverag\w+|seamless\w*|spearhead\w*|robust|scalab\w+|pivotal|instrumental|adept|dynamic"
+    r"|committed to excellence|ideal candidate|perfect fit)\b",
+    re.I,
+)
 
 
 def draft_data(session: Session, job_id: int | None) -> dict[str, Any]:
@@ -125,11 +137,13 @@ class Point(Output):
 class Reworded(Output):
     job: int
     points: list[Point]
+    leave_out: list[int]
 
 
 class RewordedProject(Output):
     project: int
     points: list[Point]
+    leave_out: list[int]
 
 
 class Ask(Output):
@@ -152,50 +166,81 @@ class CvDraft(Output):
     skills: list[str]
     experience: list[Reworded]
     projects: list[RewordedProject]
+    leave_out_projects: list[int]
+    leave_out_skills: list[str]
     questions: list[Ask]
 
 
 CV_INSTRUCTIONS = """\
-You are an expert CV writer. Tailor the candidate's CV to the advert, so that a recruiter who \
-looks at it for ten seconds sees why this person fits. Every fact must stay the same.
-Work in this order:
-1. terms: read the advert first. List the eight to twelve things that decide who gets an \
-interview, the most important first: skills, tools, duties, qualifications. Copy each one exactly \
-from the advert, in one to four words. Leave out general phrases such as "team player". \
-profile_quote: a short passage copied exactly from one candidate field that proves it, also when \
-it says so in other words, such as a BSc for a bachelor's degree. Null if nothing proves it; \
-related is not enough.
-2. Find the strongest proof for each term in candidate. Put it where it is read first.
-3. Write:
+You are a senior CV writer who has also been a recruiter and a hiring manager. Write the \
+strongest truthful CV of this candidate for this one job. A recruiter must see within seconds why \
+the candidate fits. You present the evidence better; you never make evidence.
+
+1. Read the advert. What problem is this person hired to solve? Separate real requirements from \
+marketing, benefits and boilerplate.
+- terms: the eight to twelve things that decide who gets an interview: first what is mandatory, \
+then the main duties, then what is an advantage. Copy each one exactly from the advert, in one to \
+four words. Leave out general phrases such as "team player". profile_quote: a short passage \
+copied exactly from one candidate field that proves it, also when it says so in other words, such \
+as a BSc for a bachelor's degree. Null if nothing proves it; related is not enough. JavaScript \
+does not prove TypeScript, Docker does not prove Kubernetes, using an API does not prove building \
+one.
+
+2. Weigh the evidence. Paid work counts more than an internship, that more than a personal or \
+study project, and that more than a skill that is only listed. Recent and measured counts more.
+
+3. Choose. The candidate keeps the full version, so this CV needs only what helps for this job.
+- leave_out in each job: the numbers of lines that say little for this job or repeat another \
+line. Keep three to five lines for the current or most relevant job, two to four for others, one \
+or two for old ones. Keep results and anything distinctive, even without a matching term.
+- leave_out_projects: projects that do not help. Keep the two or three best ones, more when the \
+candidate has little paid work.
+- leave_out_skills: skills that have nothing to do with this job, copied exactly.
+If in doubt, keep it.
+
+4. Write.
 - title: one of the candidate's own job titles, or the title in their headline, whichever is \
 closest to the advert. Copy it exactly. focus: the two or three of the candidate's own skills \
 that matter most for the advert, copied exactly.
-- summary: two or three sentences without "I", at most 60 words. It answers one question: why \
-this person for this job? First who the candidate is, with the experience that is closest to the \
-job. Then the strongest proof for the two or three most important terms, with a number or result \
-if candidate has one. Each sentence must prove something the advert asks for. Leave out details \
-that the advert does not ask for, even if they are impressive; they stay in the lines below. \
-Prefer proof from paid work. Use a personal project only for an important term that nothing else \
-proves, and never end with a weak or narrow detail. Do not only list tools: say what was done \
-with them. No empty praise such as "passionate", "hard-working" or "results-driven". Do not \
-write that the candidate wants or has done the advert's job if candidate does not say so. Do not \
-work out a number of years. Do not mention what the candidate lacks.
+- summary: two to four sentences, 40 to 60 words, without "I". First who the candidate is, with \
+the experience closest to the job. Then the strongest proof for the most important terms: \
+something specific that was done, with its number or result if candidate has one. Each sentence \
+must prove something the advert asks for. Leave out details that the advert does not ask for; \
+they stay in the lines below. Use a personal project only for an important term that nothing else \
+proves, and call it one. Do not end with a weak or narrow detail and do not list the skills \
+again. Do not name the employer, say what the candidate seeks, describe their character or \
+promise anything. If it could stand on a hundred other CVs, write it again. Do not work out a \
+number of years. Do not mention what the candidate lacks.
 - skills: the candidate's own skills, copied exactly, the most relevant to the advert first.
-- experience and projects: new wording for their lines. "job", "project" and "line" are the \
-numbers given in the data. Put the projects and the lines that prove the most important terms \
-first. Write each line as an achievement: a precise verb, what was done and how, then the result \
-or the scale, if the line states one. If the line states a result, let it stand out near the \
-start. One idea in each line, at most 25 words. Use the present tense only for work that goes on \
-now. Begin lines with different verbs, never with "Responsible for" or "Helped with". Use the \
-advert's words where they mean the same.
-- Keep every number and every technology of a line. Add no result, number, technology, team, \
-title or praise that the line itself does not state. Do not write "managed", "led" or "expert" \
-unless the line does. If a line is already good, copy it. No full stop at the end of a line.
-4. questions: up to five questions about lines that matter for the advert but state no result or \
+- experience and projects: new wording for the lines you keep. "job", "project" and "line" are \
+the numbers given in the data. The most relevant projects first, and in each job and project the \
+strongest line for this job first. Each line: a precise verb, what was done and how, and what it \
+delivered or the result, as far as the line states it. Without a number, show the scope, the \
+function delivered or the problem solved, if the line states it. One idea in each line, usually \
+12 to 28 words; short is fine when there is no more to say. Present tense only for work that goes \
+on now. Different verbs, never "Responsible for" or "Helped with". Use the advert's words where \
+they mean the same, never as a list of keywords.
+
+5. Stay true.
+- Keep every number and every technology of a line you keep. Add no result, number, technology, \
+team, title or praise that the line itself does not state.
+- Taking part is not leading, assisting is not owning, building is not architecture, a personal \
+project is not a job, planned is not finished, and knowing a tool is not being an expert. Do not \
+write "managed", "led", "optimised" or "improved" unless the line says so. Never add endings such \
+as "improving performance", "increasing efficiency" or "ensuring scalability".
+- Write like an experienced editor: clear, specific, human. No "passionate", "results-driven", \
+"proven track record", "leveraged", "spearheaded", "robust and scalable", "cutting-edge" or \
+"seamless", and no other phrase that says nothing.
+- If a line is already good, copy it. No full stop at the end of a line. Leave out anything in \
+square brackets.
+
+6. questions: up to five questions about lines that matter for the advert but state no result or \
 scale. Ask for the one fact that would make the line stronger, such as how many, how often, how \
 much faster, or what changed. section, number and line say which line it is. Never suggest an \
 answer.
-Leave out anything in square brackets."""
+
+Before you answer, check each sentence: could the candidate defend it in the interview with what \
+the data says? If not, correct it."""
 
 
 def _stems(text: str) -> set[str]:
@@ -221,6 +266,12 @@ def check_cv(data: dict[str, Any], draft: CvDraft) -> dict[str, Any]:
     return draft.model_dump(mode="json")
 
 
+def _empty(text: str, source: str) -> bool:
+    """Stock phrases that the user did not write."""
+    own = {word.casefold() for word in _EMPTY.findall(source)}
+    return any(word.casefold() not in own for word in _EMPTY.findall(text))
+
+
 def prepare_cv(session: Session, job_id: int | None) -> Callable[[dict[str, Any]], Draft]:
     _, profile = saved_profile(session)
 
@@ -237,12 +288,22 @@ class _Rewording:
         self.profile = profile
         self.changes: list[dict[str, str]] = []
         self.refused = 0
+        self.left_out: list[dict[str, str]] = []
+
+    def leave_out(self, place: str, text: str) -> None:
+        self.left_out.append({"place": place, "text": plain(text)})
 
     def note(self, place: str, before: str, after: str) -> None:
         self.changes.append({"place": place, "before": before, "after": after})
 
-    def description(self, place: str, text: str, points: list[Point]) -> str:
+    def description(self, place: str, text: str, points: list[Point], leave_out: set[int]) -> str:
         source = lines(text)
+        gone = {number for number in leave_out if 1 <= number <= len(source)}
+        if len(source) - len(gone) < min(MIN_LINES, len(source)):
+            gone = set()  # Too little would be left of this job.
+        points = [point for point in points if point.line not in gone]
+        for number in sorted(gone):
+            self.leave_out(place, source[number - 1])
         wanted: dict[int, list[str]] = {}
         for point in points:
             if 1 <= point.line <= len(source) and (new := " ".join(plain(point.text).split())):
@@ -262,6 +323,7 @@ class _Rewording:
                 or sum(map(len, texts)) > 2 * len(line) + 100
                 or not all(evidence.supports(new) for new in texts)
                 or any(_mostly_new(new, line) for new in texts)
+                or any(_empty(new, line) for new in texts)
             ):
                 self.refused += 1
                 result.append(marked)
@@ -269,7 +331,7 @@ class _Rewording:
             result += [with_bold(new, BOLD.findall(marked)) for new in texts]
             self.note(place, line, "\n".join(texts))
         # Nothing is lost: the user decides what to delete.
-        result += [line for n, line in enumerate(source, 1) if n not in wanted]
+        result += [line for n, line in enumerate(source, 1) if n not in wanted and n not in gone]
         return "\n".join(result) if result and result != source else text
 
 
@@ -298,9 +360,9 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
     cv.headline = _headline(profile, answer)
     summary = " ".join(plain(answer.summary).split())
     if summary and summary != plain(profile.summary):
-        if len(summary) <= 2_000 and Evidence(facts_text(profile), profile.skills).supports(
-            summary
-        ):
+        facts = facts_text(profile)
+        fine = Evidence(facts, profile.skills).supports(summary) and not _empty(summary, facts)
+        if len(summary) <= 2_000 and fine:
             work.note("Summary", plain(profile.summary), summary)
             cv.summary = with_bold(summary, BOLD.findall(profile.summary))
         else:
@@ -312,19 +374,37 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
     cv.skills = order
     for group in cv.skill_groups:
         group.skills = sorted(group.skills, key=order.index)
+    cv.skill_groups.sort(key=lambda group: min(map(order.index, group.skills), default=len(order)))
+
+    _leave_out_skills(cv, answer, work)
 
     points: dict[tuple[str, int], list[Point]] = {}
+    gone: dict[tuple[str, int], set[int]] = {}
     for entry in answer.experience:
         points.setdefault(("experience", entry.job), []).extend(entry.points)
+        gone.setdefault(("experience", entry.job), set()).update(entry.leave_out)
     for item in answer.projects:
         points.setdefault(("projects", item.project), []).extend(item.points)
+        gone.setdefault(("projects", item.project), set()).update(item.leave_out)
     for number, job in enumerate(cv.experience, 1):  # They stay in the order of time.
         job.description = work.description(
-            _place(job), job.description, points.get(("experience", number), [])
+            _place(job),
+            job.description,
+            points.get(("experience", number), []),
+            gone.get(("experience", number), set()),
         )
+    unwanted = {number for number in answer.leave_out_projects if 1 <= number <= len(cv.projects)}
+    if len(unwanted) == len(cv.projects):
+        unwanted = set()
     for number, project in enumerate(cv.projects, 1):
+        if number in unwanted:
+            work.leave_out("Projects", project.name)
+            continue
         project.description = work.description(
-            project.name, project.description, points.get(("projects", number), [])
+            project.name,
+            project.description,
+            points.get(("projects", number), []),
+            gone.get(("projects", number), set()),
         )
     if work.refused and not work.changes:
         raise AIError("malformed")  # Nothing in it could be used.
@@ -334,15 +414,16 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
         work.changes.insert(
             0, {"place": "Headline", "before": profile.headline, "after": cv.headline}
         )
-    questions = _questions(cv, profile, answer)
+    questions = _questions(cv, profile, answer, unwanted, work.left_out)
     ranked = [entry.project for entry in answer.projects if 1 <= entry.project <= len(cv.projects)]
     ranked = list(dict.fromkeys([*ranked, *range(1, len(cv.projects) + 1)]))
-    cv.projects = [cv.projects[number - 1] for number in ranked]
+    cv.projects = [cv.projects[number - 1] for number in ranked if number not in unwanted]
     changes = {
         "reworded": work.changes,
         "refused": work.refused,
         "terms": coverage([(item.term, item.profile_quote) for item in answer.terms], cv),
         "questions": questions,
+        "left_out": work.left_out,
     }
     return Draft(job_id, "cv", cv, "codex", changes)
 
@@ -370,7 +451,27 @@ def coverage(terms: list[tuple[str, str | None]], cv: ProfileData) -> list[dict[
     ]
 
 
-def _questions(cv: ProfileData, profile: ProfileData, answer: CvDraft) -> list[dict[str, str]]:
+def _leave_out_skills(cv: ProfileData, answer: CvDraft, work: _Rewording) -> None:
+    """Never a skill that the advert's own terms name."""
+    asked = " | ".join(tokens(item.term) for item in answer.terms)
+    named = {name.casefold() for name in answer.leave_out_skills}
+    gone = [name for name in cv.skills if name.casefold() in named and not quoted(name, asked)]
+    if not gone or len(cv.skills) - len(gone) < min(MIN_SKILLS, len(cv.skills)):
+        return
+    work.leave_out("Skills", ", ".join(gone))
+    for group in cv.skill_groups:
+        group.skills = [name for name in group.skills if name not in gone]
+    cv.skill_groups = [group for group in cv.skill_groups if group.skills]
+    cv.skills = [name for name in cv.skills if name not in gone]
+
+
+def _questions(
+    cv: ProfileData,
+    profile: ProfileData,
+    answer: CvDraft,
+    unwanted: set[int],
+    left_out: list[dict[str, str]],
+) -> list[dict[str, str]]:
     """With the line as it is in the new CV, so that the user can find it."""
     known = Evidence(facts_text(profile), profile.skills)
     found: dict[str, dict[str, str]] = {}
@@ -383,11 +484,15 @@ def _questions(cv: ProfileData, profile: ProfileData, answer: CvDraft) -> list[d
         before = lines(old[ask.number - 1].description)
         if not 1 <= ask.line <= len(before) or known.missing_numbers(question):
             continue  # A number in it would be a suggestion.
+        if ask.section == "projects" and ask.number in unwanted:
+            continue
         entry = new[ask.number - 1]
         texts = [plain(line) for line in lines(entry.description)]
         source = plain(before[ask.line - 1])
-        line = source if source in texts else _closest(source, texts)
         place = _place(entry) if isinstance(entry, Experience) else entry.name
+        if {"place": place, "text": source} in left_out:
+            continue
+        line = source if source in texts else _closest(source, texts)
         found.setdefault(line, {"place": place, "line": line, "question": question})
     return list(found.values())[:MAX_QUESTIONS]
 

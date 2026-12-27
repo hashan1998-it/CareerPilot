@@ -148,6 +148,7 @@ function Editor({ document }: { document: CareerDocument }) {
           <Terms terms={document.changes.terms ?? []} />
           <Questions questions={document.changes.questions ?? []} />
           {document.origin === "codex" && <Changes changes={document.changes} />}
+          <LeftOut items={document.changes.left_out ?? []} />
         </>
       )}
 
@@ -360,6 +361,28 @@ function Questions({
               <p className="text-muted-foreground">
                 {item.place}: {item.line}
               </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
+  );
+}
+
+function LeftOut({ items }: { items: { place: string; text: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <Section title="Left out for this job">
+      <div className="space-y-3 text-sm">
+        <p className="max-w-prose text-muted-foreground">
+          Codex found these less useful for this advert. Your profile still has them. To use one,
+          copy it into the form below.
+        </p>
+        <ul className="space-y-2">
+          {items.map((item, index) => (
+            <li key={index} className="max-w-prose wrap-anywhere">
+              <span className="font-medium">{item.place}: </span>
+              {item.text}
             </li>
           ))}
         </ul>

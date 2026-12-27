@@ -26,6 +26,9 @@ _NUMBER_WORDS = dict(
 _CLAIMS = {
     "leading a team": r"led|leads?|leading|leadership|head(?:ed|ing)",
     "managing people or work": r"manag(?:e|ed|es|ing|er)|supervis\w+",
+    "an improvement": r"improv\w+|increas\w+|reduc(?:ed|es|ing|tion)\w*|enhanc\w+|streamlin\w+"
+    r"|optimi[sz]\w+|boost\w*|accelerat\w+",
+    "designing an architecture": r"architect(?:ed|ing|s)?",
     "being an expert": r"experts?|expertise|speciali[sz]\w+|mastery|proficien\w+",
     "a senior role": r"senior|principal|director",
     "a certificate": r"certifi\w+|accredited|chartered|licen[cs]ed",

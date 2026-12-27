@@ -320,6 +320,8 @@ interface DocumentBase extends DocumentRow {
     terms?: Term[];
     /** Facts that only the user knows and that would make a line stronger. */
     questions?: { place: string; line: string; question: string }[];
+    /** What does not help for this job. The profile still has it. */
+    left_out?: { place: string; text: string }[];
   } | null;
   /** What the fact check found. */
   notes: string[];

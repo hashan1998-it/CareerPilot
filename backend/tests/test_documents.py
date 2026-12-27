@@ -395,6 +395,7 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
                 "question": "How many bookings did the APIs handle?",
             }
         ],
+        "left_out": [],
     }
     same = ("full_name", "email", "phone", "location", "links", "education", "certifications")
     assert all(content[key] == PROFILE.model_dump(mode="json")[key] for key in same)
@@ -407,11 +408,18 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
         ["Tuned queries for 40 hotels"],  # The skill is gone.
         ["Delighted customers worldwide through visionary SQL thinking across 40 hotels"],
         ["Tuned SQL queries for 40 hotels", "Saved them 30 percent"],
+        ["Tuned SQL queries for 40 hotels, improving performance"],
+        ["Tuned robust SQL queries for 40 hotels"],
     ],
 )
 def test_a_changed_line_stays_as_it_was(texts):
     points = [{"line": 2, "text": text} for text in texts]
-    answer = CV_DRAFT | {"experience": [{"job": 1, "points": points}, {"job": 9, "points": points}]}
+    answer = CV_DRAFT | {
+        "experience": [
+            {"job": 1, "points": points, "leave_out": []},
+            {"job": 9, "points": points, "leave_out": []},
+        ]
+    }
     result = _cv(1, PROFILE, CvDraft.model_validate(answer))
     lines = result.content.experience[0].description.split("\n")
     assert sorted(lines) == [
@@ -428,7 +436,7 @@ def test_a_line_can_be_reworded_or_split():
         {"line": 2, "text": "Tuned SQL queries"},
         {"line": 2, "text": "Worked for 40 hotels"},
     ]
-    answer = CV_DRAFT | {"experience": [{"job": 1, "points": points}]}
+    answer = CV_DRAFT | {"experience": [{"job": 1, "points": points, "leave_out": []}]}
     result = _cv(1, PROFILE, CvDraft.model_validate(answer))
     assert result.changes["refused"] == 0
     assert result.content.experience[0].description.startswith(
@@ -455,9 +463,72 @@ def test_a_headline_has_only_own_titles_and_skills(title, focus, headline):
     assert tailored(title=title, focus=focus).content.headline == headline
 
 
+def test_what_does_not_help_is_left_out_and_listed():
+    entry = {"job": 1, "points": [], "leave_out": [3, 7]}
+    result = tailored(experience=[entry], leave_out_skills=["Playwright"], leave_out_projects=[1])
+    cv = result.content
+    assert cv.experience[0].description == (
+        "Built **booking APIs** with Python\nTuned SQL queries for 40 hotels"
+    )
+    assert len(cv.projects) == 1  # The only one stays.
+    assert len(cv.skills) == len(PROFILE.skills)  # A short list stays whole.
+    assert result.changes["left_out"] == [
+        {
+            "place": "Software Engineer, Example Hotels",
+            "text": "Wrote to nimal@example.com every day",
+        }
+    ]
+    assert len(PROFILE.experience[0].description.split("\n")) == 3
+
+
+def test_most_of_a_job_is_never_left_out():
+    entry = {"job": 1, "points": [], "leave_out": [1, 2, 3]}
+    result = tailored(experience=[entry])
+    assert result.content.experience[0].description == PROFILE.experience[0].description
+    assert result.changes["left_out"] == []
+
+
+def test_projects_and_skills_can_be_left_out():
+    more = ["Pottery", "Rowing", "Sewing"]
+    person = PERSON | {
+        "skills": [*PERSON["skills"], *more],
+        "skill_groups": [{"name": "Hobbies", "skills": more}, *PERSON["skill_groups"]],
+        "projects": [*PERSON["projects"], {"name": "Lamp", "description": "Made a lamp"}],
+    }
+    question = {"section": "projects", "number": 2, "line": 1, "question": "How bright is it?"}
+    answer = CV_DRAFT | {
+        "leave_out_projects": [2],
+        "leave_out_skills": [*more, "Python"],  # The advert asks for Python.
+        "questions": [question],
+    }
+    result = _cv(1, ProfileData.model_validate(person), CvDraft.model_validate(answer))
+    cv = result.content
+    assert [project.name for project in cv.projects] == ["Ferry Finder - Timetable"]
+    assert set(cv.skills) == set(PERSON["skills"])
+    assert cv.skill_groups[0].name == "Languages & Data"  # The most relevant group is first.
+    assert "Hobbies" not in [group.name for group in cv.skill_groups]
+    assert result.changes["left_out"] == [
+        {"place": "Skills", "text": "Pottery, Rowing, Sewing"},
+        {"place": "Projects", "text": "Lamp"},
+    ]
+    assert result.changes["questions"] == []
+
+
+def test_a_summary_of_stock_phrases_is_refused():
+    entry = {
+        "job": 1,
+        "points": [{"line": 1, "text": "Developed booking APIs in Python"}],
+        "leave_out": [],
+    }
+    summary = "Passionate developer with a proven track record in Python."
+    result = tailored(summary=summary, experience=[entry])
+    assert result.content.summary == PROFILE.summary
+    assert result.changes["refused"] == 1
+
+
 def test_a_full_stop_is_not_a_change():
     points = [{"line": 1, "text": "Built booking APIs with Python."}]
-    result = tailored(experience=[{"job": 1, "points": points}])
+    result = tailored(experience=[{"job": 1, "points": points, "leave_out": []}])
     assert result.content.experience[0].description == PROFILE.experience[0].description
     assert [change["place"] for change in result.changes["reworded"]] == ["Summary"]
 
@@ -468,10 +539,15 @@ def test_projects_are_reworded_and_ordered():
     }
     profile = ProfileData.model_validate(person)
     projects = [
-        {"project": 2, "points": [{"line": 1, "text": "Made a lamp for 3 hotels"}]},
+        {
+            "project": 2,
+            "points": [{"line": 1, "text": "Made a lamp for 3 hotels"}],
+            "leave_out": [],
+        },
         {
             "project": 1,
             "points": [{"line": 1, "text": "Created an end-to-end timetable, certificate offices"}],
+            "leave_out": [],
         },
     ]
     questions = [

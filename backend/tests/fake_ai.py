@@ -61,6 +61,8 @@ CV_DRAFT = {
     "title": "",
     "focus": ["SQL"],
     "projects": [],
+    "leave_out_projects": [],
+    "leave_out_skills": [],
     "questions": [
         {
             "section": "experience",
@@ -78,6 +80,7 @@ CV_DRAFT = {
                 {"line": 2, "text": "Tuned SQL queries for 40 hotels"},
                 {"line": 1, "text": "Built award-winning booking APIs with Kubernetes"},
             ],
+            "leave_out": [],
         }
     ],
 }

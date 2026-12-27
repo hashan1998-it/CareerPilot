@@ -68,6 +68,7 @@ const DOCUMENT = {
       { term: "a degree", in_cv: false, proof: "BSc" },
     ],
     questions: [{ place: "Engineer, Example", line: "Built APIs", question: "How many?" }],
+    left_out: [{ place: "Projects", text: "Lamp" }],
   },
   notes: ["Numbers that are not in your profile: 9."],
   versions: [version(2, "codex"), version(1, "profile")],
@@ -166,6 +167,7 @@ test("a CV shows its check and changes, and an edit becomes a new version", asyn
   expect(screen.getByText("Kubernetes")).toBeVisible();
   expect(screen.getByText("In the CV in other words")).toBeVisible();
   expect(screen.getByText("How many?")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Left out for this job" })).toHaveTextContent("Lamp");
   expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
     "href",
     "/api/v1/documents/12/download?format=pdf",
