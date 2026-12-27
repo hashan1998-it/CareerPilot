@@ -1,10 +1,10 @@
 # Project status
-**Current phase: 06, the Codex adapter, built and tested with stand-ins (2026-12-27). Not complete:** the live safety check needs the owner's approval. Phase 05 is complete. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 06, the Codex adapter, complete (2026-12-27).** Next: Phase 07, job and company reports, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. After the owner approves: run `python codex_live_check.py --yes` in `backend` (three small real Codex requests with invented text). It must show that Codex cannot read or write files. Then Phase 06 is complete and Phase 07 can start.
+1. Phase 07 from tasks/BACKLOG.md: add job and company tasks to `backend/careerpilot/ai/kinds.py`.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
@@ -119,9 +119,9 @@ Phase 06, run on 2026-12-27:
 |---|---|
 | `python check.py` | All 11 checks passed (backend tests now run in four groups) |
 | Detecting the installed Codex, local commands only | Version 0.180.0, signed in with ChatGPT |
-| `python codex_live_check.py --yes` | **Not run yet.** It needs the owner's approval |
+| `python codex_live_check.py --yes`, approved by the owner, Codex 0.180.0 | Passed. Three real requests with invented text: a correct structured answer (6,735 input and 18 output tokens); reading a file outside the folder and writing files were both stopped at the first tool call |
 
-No real Codex request was made in Phase 06. Quota, sign-in, timeout, cancellation, tool use and malformed answers were tested with a stand-in program only; the real wording of a quota error has not been seen.
+The live check shows that a run is stopped as soon as Codex reaches for a tool, that the test file's content did not come back and that the file outside the folder was not created. Because the runs were stopped, it does not show what the remaining tool could have done without the stop. Quota, sign-in, timeout, cancellation and malformed answers were tested with a stand-in program only; the real wording of a quota error has not been seen.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

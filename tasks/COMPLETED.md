@@ -5,3 +5,4 @@
 - Phase 03: CV import, verified profile and job preferences, 2026-12-27.
 - Phase 04: job sources, background checks, duplicates, job list and manual import, 2026-12-27.
 - Phase 05: explained match scores, eligibility checks and match filters, 2026-12-27.
+- Phase 06: Codex adapter, task queue, reuse of answers, cancellation and limits, 2026-12-27.

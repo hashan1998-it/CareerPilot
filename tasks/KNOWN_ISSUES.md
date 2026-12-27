@@ -3,7 +3,7 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Codex `view_image` can read files outside the task directory unless disabled, even with the read-only sandbox.
 - Codex exposes account-connected apps by default; the adapter must disable them.
 - Codex plan limits and credit balance are not visible from the CLI output tested. Existing credits may be used after limits are reached.
-- Codex `apply_patch` remains available after lockdown; write blocking is untested.
+- Codex still has a general tool after lockdown. CareerPilot stops the run when it is used (checked live with 0.180.0); what it could do without that stop is unknown.
 - TopJobs, XpressJobs, LinkedIn, ikman, Indeed and Wellfound have no confirmed automatic access at present.
 - Employer job feeds include old postings; Workday employers are unverified. See report section 9.
 - ITPro.lk covers IT and technology roles only, and its RSS and REST data have no expiry date.
