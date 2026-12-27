@@ -1,16 +1,16 @@
 # Project status
-**Current phase: 05, matching, filters and eligibility, complete (2026-12-27).** Next: Phase 06, the Codex adapter, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 06, the Codex adapter, built and tested with stand-ins (2026-12-27). Not complete:** the live safety check needs the owner's approval. Phase 05 is complete. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 06 from tasks/BACKLOG.md. Re-read the Codex findings in the feasibility report first.
+1. After the owner approves: run `python codex_live_check.py --yes` in `backend` (three small real Codex requests with invented text). It must show that Codex cannot read or write files. Then Phase 06 is complete and Phase 07 can start.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0003 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, localhost request checks, launcher.
-- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule and app status), and light and dark themes. Saved Jobs, Applications, Documents and Interview Prep are placeholders that say so.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0004 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
+- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Saved Jobs, Applications, Documents and Interview Prep are placeholders that say so.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
 ## Implementation notes
@@ -35,6 +35,14 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Experience in another field does not count, related work counts half, and overlapping jobs count once.
 - Each open job has one saved score, tied to the profile, preferences, month and rules it was made from. Scoring happens outside the database lock, because holding it blocked the user from saving during a test with 10,000 jobs.
 - We Work Remotely labels jobs "Anywhere in the World" even when it lists the accepted countries. That list is now stored (`allowed_countries`) and decides eligibility. Jobs stored earlier get it at their next check, if still in the feed.
+- Codex (`backend/careerpilot/ai`): `provider.py` is the interface, `codex.py` the only real implementation, `kinds.py` the kinds of task with their instructions and answer format, `service.py` the queue, cache and limits. To add a task, add a `Kind`; its data comes from the database by job.
+- Codex is off until the owner turns it on in Settings, which is also the consent to send text to OpenAI. Nothing is sent without a click. Only a connection test exists so far; job analysis is Phase 07.
+- Every run: a tested CLI version, signed in with ChatGPT, tools switched off, an empty working folder that is deleted afterwards, no API keys or other variables passed on, a 3-minute limit. Any tool use or unknown event stops the run and its answer is discarded.
+- A new Codex version switches the feature off until `codex_live_check.py` passes and the version is added to `TESTED_VERSIONS`.
+- One task runs at a time. Answers are reused for the same task, data, instructions version and model. Failures are never repeated automatically, because they can cost quota. After a crash, waiting tasks continue and a running one is marked failed. The daily limit (20 by default) counts every request started.
+- Codex has no stable error codes in its output, so quota and sign-in problems are recognised by their wording.
+- Tests use `tests/fake_ai.py` (a stand-in for the provider) and `tests/fake_codex.py` (a stand-in for the program). They never start the real Codex.
+- The web client for job sources is created on first use; loading its certificates had slowed every start of the app.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
 - Migrations are atomic, run with foreign keys off, and back up an existing database first. A database from a newer version is refused.
@@ -104,6 +112,16 @@ Phase 05, run on 2026-12-27:
 | `python live_check.py` | All 10 real sources succeeded, 298 jobs. 19 We Work Remotely jobs labelled "Anywhere in the World" had a country list, none with Sri Lanka |
 
 The rules were tuned on that same trial, so it does not prove accuracy for other professions or for the owner. No real candidate data was used. Screenshots were reviewed by eye; no screen reader was used.
+
+Phase 06, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 11 checks passed (backend tests now run in four groups) |
+| Detecting the installed Codex, local commands only | Version 0.180.0, signed in with ChatGPT |
+| `python codex_live_check.py --yes` | **Not run yet.** It needs the owner's approval |
+
+No real Codex request was made in Phase 06. Quota, sign-in, timeout, cancellation, tool use and malformed answers were tested with a stand-in program only; the real wording of a quota error has not been seen.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

@@ -247,11 +247,19 @@ class AITask(Base):
     __table_args__ = (one_of("status", TASK_STATUSES),)
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str]
+    job_id: Mapped[int | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"), index=True
+    )
     status: Mapped[str] = mapped_column(default="queued", index=True)
     input_hash: Mapped[str] = mapped_column(index=True)
     result_json: Mapped[dict[str, Any] | None]
     error: Mapped[str | None]
+    error_code: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None]
+    ended_at: Mapped[datetime | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
 
 
 class Setting(Base):

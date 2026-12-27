@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { useLoad } from "../useLoad";
+import { AiSettings } from "./AiSettings";
 import { JobSourceSettings } from "./JobSourceSettings";
 
 export function SettingsPage() {
@@ -52,6 +53,7 @@ function SavedSettings({ initial }: { initial: Settings }) {
         <ThemeSetting settings={settings} setSettings={setSettings} />
       </Section>
       <JobSourceSettings settings={settings} onChange={setSettings} />
+      <AiSettings settings={settings} onChange={setSettings} />
     </>
   );
 }

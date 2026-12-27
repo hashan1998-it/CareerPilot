@@ -10,13 +10,22 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SCRIPTS = ROOT / "backend/.venv/Scripts"
 NPM = shutil.which("npm") or "npm"
+AI_TESTS = ["tests/test_ai_tasks.py", "tests/test_codex.py"]
+JOB_TESTS = ["tests/test_discovery.py", "tests/test_matching.py", "tests/test_match_service.py"]
+LAUNCHER_TESTS = ["tests/test_launcher.py"]
 PYTEST = [SCRIPTS / "python.exe", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 CHECKS = {
     "backend lint": ("backend", [SCRIPTS / "ruff.exe", "check", "."]),
     "backend format": ("backend", [SCRIPTS / "ruff.exe", "format", "--check", "."]),
     "backend types": ("backend", [SCRIPTS / "mypy.exe"]),
-    "backend tests": ("backend", [*PYTEST, "--ignore=tests/test_launcher.py"]),
-    "launcher tests": ("backend", [*PYTEST, "tests/test_launcher.py"]),
+    # Every test file that is not named above runs here, so a new one is never forgotten.
+    "backend tests": (
+        "backend",
+        [*PYTEST, *(f"--ignore={name}" for name in AI_TESTS + JOB_TESTS + LAUNCHER_TESTS)],
+    ),
+    "job tests": ("backend", [*PYTEST, *JOB_TESTS]),
+    "AI tests": ("backend", [*PYTEST, *AI_TESTS]),
+    "launcher tests": ("backend", [*PYTEST, *LAUNCHER_TESTS]),
     "frontend lint": ("frontend", [NPM, "run", "-s", "lint"]),
     "frontend types": ("frontend", [NPM, "run", "-s", "typecheck"]),
     "frontend tests": ("frontend", [NPM, "run", "-s", "test"]),

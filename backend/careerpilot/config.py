@@ -49,6 +49,10 @@ class Config:
         return self.data_dir / "logs"
 
     @property
+    def ai_dir(self) -> Path:
+        return self.data_dir / "ai-tasks"
+
+    @property
     def url(self) -> str:
         return f"http://{HOST}:{self.port}"
 

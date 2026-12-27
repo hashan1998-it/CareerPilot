@@ -2,9 +2,11 @@
 
 import sys
 
+import fake_ai
 import feeds
 import httpx
 
+from careerpilot import app
 from careerpilot.__main__ import main
 from careerpilot.api import sources
 from careerpilot.discovery import fetch
@@ -36,4 +38,5 @@ class Sites(feeds.FakeSites):
 fetch.transport = httpx.MockTransport(Sites())
 fetch.HOSTS = dict.fromkeys(fetch.HOSTS, 0.0)
 sources.RECENT *= 0
+app.CodexProvider = lambda _folder: fake_ai.FakeAI()  # The real Codex is never started.
 sys.exit(main())

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 
 export type Load<T> =
@@ -18,20 +18,24 @@ export function useLoad<T>(
 ) {
   const [state, setState] = useState<Load<T>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const shown = useRef<unknown>(null); // The `load` whose data is on the screen.
 
   useEffect(() => {
     const controller = new AbortController();
     let timer: number | undefined;
-    setState({ status: "loading" });
+    // Loading the same thing again keeps the old data until the new arrives.
+    if (shown.current !== load) setState({ status: "loading" });
     const run = () =>
       load(controller.signal).then(
         (data) => {
           if (controller.signal.aborted) return;
+          shown.current = load;
           setState({ status: "ready", data });
           if (unfinished?.(data)) timer = window.setTimeout(run, REFRESH_MS);
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
+          shown.current = null;
           const message = error instanceof ApiError ? error.message : "Something went wrong.";
           setState({ status: "error", message });
         },

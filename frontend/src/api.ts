@@ -11,6 +11,9 @@ export type Theme = "system" | "light" | "dark";
 export interface Settings {
   theme: Theme;
   discovery_interval_hours: number;
+  /** Also the consent to send text to Codex. */
+  ai_enabled: boolean;
+  ai_daily_limit: number;
 }
 
 export interface SourceHealth {
@@ -174,6 +177,30 @@ export interface JobSource {
   next_run_at: string | null;
 }
 
+/** Work that Codex does in the background. */
+export interface Task {
+  id: number;
+  kind: string;
+  job_id: number | null;
+  status: "queued" | "running" | "failed" | "cancelled" | "completed";
+  error_code: string | null;
+  error: string | null;
+  result_json: Record<string, unknown> | null;
+  created_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export interface AiStatus {
+  enabled: boolean;
+  ready: boolean;
+  version: string | null;
+  problem: string | null;
+  used_today: number;
+  daily_limit: number;
+  last_test: Task | null;
+}
+
 /** Problems by field, for example `experience.0.title`. */
 export type FieldErrors = Record<string, string>;
 
@@ -247,6 +274,12 @@ export const saveProfile = (version: number, profile: Profile) =>
   send<SavedProfile>("PUT", "/profile", { version, profile });
 export const savePreferences = (preferences: Preferences) =>
   send<Preferences>("PUT", "/preferences", preferences);
+
+export const getAiStatus = (signal: AbortSignal) => request<AiStatus>("/ai/status", { signal });
+export const testAi = () => send<Task>("POST", "/ai/test", {});
+export const getTask = (id: number, signal: AbortSignal) =>
+  request<Task>(`/tasks/${id}`, { signal });
+export const cancelTask = (id: number) => send<Task>("POST", `/tasks/${id}/cancel`, {});
 
 export const addJob = (job: NewJob) =>
   send<{ id: number; created: boolean }>("POST", "/jobs/import", job);

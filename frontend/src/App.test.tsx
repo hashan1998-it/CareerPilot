@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
+const AI_OFF = { ai_enabled: false, ai_daily_limit: 20 };
+
 const health = {
   app: "careerpilot",
   version: "0.1.0",
@@ -17,7 +19,7 @@ const dashboard = {
   reminders_due: 1,
   sources: [] as unknown[],
 };
-const settings = { theme: "system", discovery_interval_hours: 12 };
+const settings = { theme: "system", discovery_interval_hours: 12, ...AI_OFF };
 
 type Reply = { body: unknown; status?: number } | "offline";
 let replies: Record<string, Reply>;
@@ -46,6 +48,7 @@ beforeEach(() => {
     "GET /dashboard": { body: dashboard },
     "GET /settings": { body: settings },
     "GET /sources": { body: [] },
+    "GET /ai/status": { body: { enabled: false, ready: true, used_today: 0, daily_limit: 20 } },
   };
 });
 

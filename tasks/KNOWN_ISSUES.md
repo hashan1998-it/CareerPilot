@@ -17,3 +17,5 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Match scores follow fixed English word lists. A skill, job title or requirement written in an unusual way can be missed; IT, finance, marketing and office roles are covered best.
 - An advert that says little gets a middling score, because unknown parts count half. The job page says so.
 - With 10,000 stored jobs, a changed profile takes over a minute to be reflected in every score.
+- If CareerPilot is killed during a Codex request, that one request may still finish in the background; its answer is lost.
+- Updating the Codex CLI turns AI features off until the new version has been checked.

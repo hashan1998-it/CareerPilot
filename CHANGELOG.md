@@ -22,3 +22,6 @@ Add automatic checks of ITPro.lk, seven employer boards, Remote OK and We Work R
 
 ## Phase 05 matching (2026-12-27)
 Add a match score with an explanation for every open job, eligibility checks, and sorting and filtering by match. The database moves to version 0003 after an automatic backup.
+
+## Phase 06 Codex connection (2026-12-27)
+Add the locked-down Codex adapter, a queue with cancellation, reuse of answers and a daily limit, and the Codex section in Settings. Codex is off until it is turned on there. The database moves to version 0004 after an automatic backup. The app starts faster.

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
+const AI_OFF = { ai_enabled: false, ai_daily_limit: 20 };
 // Synthetic data only.
 const JOB = {
   id: 7,
@@ -67,9 +68,10 @@ beforeEach(() => {
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   replies = {
-    "GET /settings": { body: { theme: "system", discovery_interval_hours: 4 } },
+    "GET /settings": { body: { theme: "system", discovery_interval_hours: 4, ...AI_OFF } },
     "GET /health": { body: { version: "0", database: "ok" } },
     "GET /sources": { body: [SOURCE] },
+    "GET /ai/status": { body: { enabled: false, ready: true, used_today: 0, daily_limit: 20 } },
     "GET /jobs": { body: { total: 60, items: [JOB], unscored: null } },
     "GET /jobs/7": { body: JOB },
   };
@@ -243,11 +245,11 @@ test("a source can be turned off, and a failed change is undone", async () => {
 });
 
 test("the schedule is saved without losing the theme", async () => {
-  replies["PUT /settings"] = { body: { theme: "dark", discovery_interval_hours: 12 } };
-  replies["GET /settings"] = { body: { theme: "dark", discovery_interval_hours: 4 } };
+  replies["PUT /settings"] = { body: { theme: "dark", discovery_interval_hours: 12, ...AI_OFF } };
+  replies["GET /settings"] = { body: { theme: "dark", discovery_interval_hours: 4, ...AI_OFF } };
   open("/settings");
   await userEvent.click(await screen.findByLabelText("Check for new jobs"));
   await userEvent.click(await screen.findByRole("option", { name: "Every 12 hours" }));
   expect(await screen.findByText("Schedule saved.")).toBeVisible();
-  expect(sent("PUT")).toEqual({ theme: "dark", discovery_interval_hours: 12 });
+  expect(sent("PUT")).toEqual({ theme: "dark", discovery_interval_hours: 12, ...AI_OFF });
 });

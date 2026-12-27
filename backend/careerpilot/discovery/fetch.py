@@ -3,6 +3,7 @@
 import threading
 import time
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import httpx
 
@@ -42,8 +43,10 @@ class Fetcher:
     stop: threading.Event = field(default_factory=threading.Event)
     _next: dict[str, float] = field(default_factory=dict)
 
-    def __post_init__(self) -> None:
-        self._client = httpx.Client(
+    @cached_property
+    def _client(self) -> httpx.Client:
+        """Made on first use: loading the certificates would slow down every start of the app."""
+        return httpx.Client(
             transport=transport,
             timeout=20,
             follow_redirects=False,  # A redirect could lead away from the approved host.
@@ -51,7 +54,8 @@ class Fetcher:
         )
 
     def close(self) -> None:
-        self._client.close()
+        if "_client" in self.__dict__:
+            self._client.close()
 
     def get(self, url: str, params: dict[str, str | int] | None = None) -> bytes:
         target = httpx.URL(url)

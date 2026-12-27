@@ -9,7 +9,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from careerpilot.api import dashboard, health, jobs, profile, settings, sources
+from careerpilot.ai.codex import CodexProvider
+from careerpilot.ai.provider import Provider
+from careerpilot.ai.service import AIService
+from careerpilot.api import ai, dashboard, health, jobs, profile, settings, sources
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
 from careerpilot.discovery.service import DiscoveryService
@@ -22,18 +25,23 @@ NONCE_TAG = '<meta name="csp-nonce" content="{}" />'
 NOT_BUILT = "<h1>CareerPilot</h1><p>The interface has not been built. Run setup.cmd first.</p>"
 
 
-def create_app(config: Config) -> FastAPI:
+def create_app(config: Config, provider: Provider | None = None) -> FastAPI:
+    """Tests pass their own AI provider. The app itself always uses Codex."""
     engine = make_engine(config.db_path)
     migrate(engine, config)
     matching = MatchingService(engine)
     discovery = DiscoveryService(engine, on_jobs_changed=matching.request)
 
+    assistant = AIService(engine, provider or CodexProvider(config.ai_dir), config.ai_dir)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         matching.start()
+        assistant.start()
         if config.discovery:
             discovery.start()
         yield
+        assistant.stop()
         discovery.stop()
         matching.stop()
         engine.dispose()
@@ -49,6 +57,7 @@ def create_app(config: Config) -> FastAPI:
     app.state.engine = engine
     app.state.discovery = discovery
     app.state.matching = matching
+    app.state.ai = assistant
     app.add_middleware(LocalOnlyMiddleware, config=config)
     install_error_handlers(app)
     app.include_router(health.router, prefix=API)
@@ -57,6 +66,7 @@ def create_app(config: Config) -> FastAPI:
     app.include_router(profile.router, prefix=API)
     app.include_router(jobs.router, prefix=API)
     app.include_router(sources.router, prefix=API)
+    app.include_router(ai.router, prefix=API)
     _serve_interface(app, config)
     return app
 

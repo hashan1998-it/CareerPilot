@@ -7,7 +7,18 @@ from fastapi.testclient import TestClient
 from careerpilot.app import create_app
 from careerpilot.config import Config
 
-SETTINGS = {"theme": "dark", "discovery_interval_hours": 6}
+SETTINGS = {
+    "theme": "dark",
+    "discovery_interval_hours": 6,
+    "ai_enabled": False,
+    "ai_daily_limit": 7,
+}
+DEFAULTS = {
+    "theme": "system",
+    "discovery_interval_hours": 4,
+    "ai_enabled": False,
+    "ai_daily_limit": 20,
+}
 
 
 def test_health_reports_database_and_schema(client):
@@ -18,7 +29,7 @@ def test_health_reports_database_and_schema(client):
         "version": "0.1.0",
         "status": "ok",
         "database": "ok",
-        "schema_revision": "0003",
+        "schema_revision": "0004",
     }
 
 
@@ -31,7 +42,7 @@ def test_health_is_degraded_when_the_database_is_unusable(client):
 
 
 def test_settings_survive_a_new_app_instance(config: Config):
-    for expected in ({"theme": "system", "discovery_interval_hours": 4}, SETTINGS):
+    for expected in (DEFAULTS, SETTINGS):
         with TestClient(create_app(config), base_url=config.url) as client:
             assert client.get("/api/v1/settings").json() == expected
             assert client.put("/api/v1/settings", json=SETTINGS).json() == SETTINGS

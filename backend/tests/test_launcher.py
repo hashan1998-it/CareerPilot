@@ -66,7 +66,12 @@ def wait_until_healthy(process, port):
 
 def test_data_survives_a_crash_and_only_one_copy_runs(launch):
     start, port = launch
-    settings = {"theme": "dark", "discovery_interval_hours": 12}
+    settings = {
+        "theme": "dark",
+        "discovery_interval_hours": 12,
+        "ai_enabled": False,
+        "ai_daily_limit": 5,
+    }
     first = start()
     assert wait_until_healthy(first, port)["status"] == "ok"
     call(port, "/settings", settings)

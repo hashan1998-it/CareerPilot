@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
+const AI_OFF = { ai_enabled: false, ai_daily_limit: 20 };
 // Synthetic data only.
 const PROFILE = {
   full_name: "Nimal Testperson",
@@ -62,7 +63,7 @@ beforeEach(() => {
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   replies = {
-    "GET /settings": { body: { theme: "system", discovery_interval_hours: 12 } },
+    "GET /settings": { body: { theme: "system", discovery_interval_hours: 12, ...AI_OFF } },
     "GET /profile": { body: saved },
     "GET /preferences": { body: PREFERENCES },
   };
