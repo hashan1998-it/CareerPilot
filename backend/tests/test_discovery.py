@@ -224,7 +224,8 @@ def test_requests_to_one_site_are_spaced_out(sites, monkeypatch):
     started = time.monotonic()
     fetcher.get("https://itpro.lk/rss/all/")
     fetcher.get("https://itpro.lk/rss/all/")
-    assert time.monotonic() - started >= 0.19
+    # The clock of Windows moves in steps of 16 ms.
+    assert time.monotonic() - started >= 0.18
 
 
 def test_waiting_ends_when_the_app_closes(sites, monkeypatch):

@@ -13,6 +13,8 @@ from careerpilot.ai.drafts import (
     LETTER_INSTRUCTIONS,
     CvDraft,
     LetterDraft,
+    check_cv,
+    cv_data,
     draft_data,
     prepare_cv,
     prepare_letter,
@@ -81,7 +83,7 @@ class ConnectionTest(Output):
 KINDS: dict[str, Kind] = {
     "job_report": Kind(1, JOB_INSTRUCTIONS, JobReport, job_data, check_job),
     "company_report": Kind(1, COMPANY_INSTRUCTIONS, CompanyReport, company_data, check_company),
-    "cv_draft": Kind(1, CV_INSTRUCTIONS, CvDraft, draft_data, prepare=prepare_cv),
+    "cv_draft": Kind(2, CV_INSTRUCTIONS, CvDraft, cv_data, check_cv, prepare_cv),
     "letter_draft": Kind(1, LETTER_INSTRUCTIONS, LetterDraft, draft_data, prepare=prepare_letter),
     "interview_prep": Kind(1, PREP_INSTRUCTIONS, InterviewPrep, job_data, check_prep),
     "interview_feedback": Kind(

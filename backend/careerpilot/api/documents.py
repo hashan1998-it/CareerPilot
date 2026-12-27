@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from careerpilot.ai.drafts import after_edit
 from careerpilot.ai.reports import saved_profile
 from careerpilot.ai.service import AIService
 from careerpilot.api.ai import Task
@@ -23,6 +24,7 @@ from careerpilot.documents.files import FileFormat, file_name, preview, to_docx,
 from careerpilot.documents.store import Draft, add_version
 from careerpilot.errors import AppError
 from careerpilot.models import AITask, Company, Document, Job, Profile
+from careerpilot.profile.schema import ProfileData
 
 router = APIRouter()
 Origin = Literal["profile", "codex", "edited"]
@@ -224,7 +226,10 @@ def save_document(document_id: int, body: Edit, session: SessionDep) -> Document
         problems = [{**e, "loc": ("body", "content", *e["loc"])} for e in exc.errors()]
         raise RequestValidationError(problems) from None
     kind: DocumentKind = "cv" if document.kind == "cv" else "cover_letter"
-    saved = add_version(session, Draft(document.job_id, kind, content, "edited"))
+    changes = (
+        after_edit(document.changes_json, content) if isinstance(content, ProfileData) else None
+    )
+    saved = add_version(session, Draft(document.job_id, kind, content, "edited", changes))
     session.commit()
     return detail(session, saved)
 

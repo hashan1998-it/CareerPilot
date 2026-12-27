@@ -51,3 +51,4 @@ Add interview dates, likely questions and story prompts for each job, written mo
 ## Phase 11 release checks (2026-12-27)
 Add backups in Settings: make, restore and delete them. A restore takes place at the next start and keeps the present data as a backup. `start.cmd --restore newest` helps when the database is damaged. Add the install and recovery guide, the security review and a browser test of the whole journey.
 CVs and cover letters can be deleted, one version or the whole document.
+CV drafts follow a stronger method: the advert's deciding terms first, a headline and summary for the job, achievement lines, projects in order of relevance, a match list, and questions about missing results.

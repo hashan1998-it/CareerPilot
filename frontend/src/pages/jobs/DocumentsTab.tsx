@@ -17,7 +17,7 @@ import { describe, KINDS } from "../documents/format";
 
 const LINK = "font-medium text-primary underline underline-offset-4";
 const ABOUT: Record<DocumentKind, string> = {
-  cv: "Codex rewords your summary and job descriptions for this advert and puts the most relevant skills first. Job titles, employers, dates and education are copied from your profile.",
+  cv: "Codex finds what matters most in this advert, writes your headline and summary for it, turns your job and project lines into achievements, and puts the strongest proof first. It adds no facts: it asks you for missing results. Job titles, employers, dates and education are copied from your profile.",
   cover_letter:
     "Codex writes the paragraphs from your profile and the advert. You add why you want the job.",
 };

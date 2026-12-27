@@ -1,9 +1,9 @@
 """Developer tool: python report_live_check.py makes two small REAL Codex requests.
 
-It makes a job report and a company report, with "drafts" a CV and a cover letter, or with
-"interview" questions and feedback on a mock interview, in a temporary database. The person, the
-employer, the adverts and the answers are invented. It uses the ChatGPT plan's quota, so it is
-never an automatic check.
+It makes a job report and a company report. With "drafts" it makes a CV and a cover letter, with
+"cv" only the CV, and with "interview" questions and feedback on a mock interview. It uses a
+temporary database, and the person, the employer, the adverts and the answers are invented. It uses
+the ChatGPT plan's quota, so it is never an automatic check.
 """
 
 import json
@@ -60,6 +60,16 @@ PERSON = {
             "Tune PostgreSQL queries\nWrite tests and review code",
         }
     ],
+    "headline": "Software Engineer (Python)",
+    "projects": [
+        {"name": "Chess Clock", "description": "Made a chess clock for a school club"},
+        {
+            "name": "Ferry Timetable",
+            "technologies": "Python, SQL",
+            "description": "Did a timetable website, 12 routes, used by two ferry offices\n"
+            "Was responsible for the database",
+        },
+    ],
     "education": [{"qualification": "BSc in Information Technology", "end": "2022"}],
 }
 
@@ -82,6 +92,8 @@ if "--yes" not in sys.argv:
 NAMES = ["job_report", "company_report"]
 if "drafts" in sys.argv:
     NAMES = ["cv_draft", "letter_draft"]
+elif "cv" in sys.argv:
+    NAMES = ["cv_draft"]
 elif "interview" in sys.argv:
     NAMES = ["interview_prep", "interview_feedback"]
 config = Config(data_dir=Path(tempfile.mkdtemp(prefix="report-check-")))

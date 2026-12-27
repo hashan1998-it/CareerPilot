@@ -78,6 +78,10 @@ class Evidence:
     def missing_skills(self, text: str) -> list[str]:
         return [name for name in self._finder.find(text) if name not in self._skills]
 
+    def names(self, text: str) -> bool:
+        """Whether the text names skills, and all of them are supported."""
+        return bool(self._finder.find(text)) and not self.missing_skills(text)
+
     def missing_numbers(self, text: str) -> list[str]:
         return sorted(numbers(text) - self._numbers)
 

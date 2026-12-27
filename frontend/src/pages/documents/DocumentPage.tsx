@@ -26,6 +26,7 @@ import {
 } from "../../components/form";
 import { Loaded, PageHeader, Section } from "../../components/page";
 import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
@@ -141,7 +142,13 @@ function Editor({ document }: { document: CareerDocument }) {
         </Alert>
       )}
       <Notes notes={document.notes} />
-      {document.changes && <Changes changes={document.changes} />}
+      {document.changes && (
+        <>
+          <Terms terms={document.changes.terms ?? []} />
+          <Questions questions={document.changes.questions ?? []} />
+          {document.origin === "codex" && <Changes changes={document.changes} />}
+        </>
+      )}
 
       <Tabs defaultValue="edit">
         <TabsList>
@@ -261,6 +268,69 @@ function Notes({ notes }: { notes: string[] }) {
         </p>
       </AlertDescription>
     </Alert>
+  );
+}
+
+function Terms({ terms }: { terms: { term: string; in_cv: boolean }[] }) {
+  if (terms.length === 0) return null;
+  const shown = terms.filter((item) => item.in_cv).length;
+  return (
+    <Section title="Match with the advert">
+      <div className="space-y-3 text-sm">
+        <p>
+          This CV shows {shown} of the {terms.length} things that matter most in the advert.
+        </p>
+        <ul className="flex flex-wrap gap-2">
+          {terms.map(({ term, in_cv }) => (
+            <li key={term} className="max-w-full">
+              <Badge
+                variant={in_cv ? "secondary" : "outline"}
+                className="h-auto max-w-full whitespace-normal"
+              >
+                {term} {in_cv ? "(shown)" : "(not found)"}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+        {shown < terms.length && (
+          <p className="max-w-prose text-muted-foreground">
+            Your CV may say the same in other words. If something is true for you, add it to your
+            profile and make a new draft. Leave out what is not.
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function Questions({
+  questions,
+}: {
+  questions: { place: string; line: string; question: string }[];
+}) {
+  if (questions.length === 0) return null;
+  return (
+    <Section title="Make it stronger">
+      <div className="space-y-4 text-sm">
+        <p className="max-w-prose text-muted-foreground">
+          Real results convince more than duties. Only you know the answers. Add them to{" "}
+          <Link to="/profile" className="text-primary underline underline-offset-4">
+            your profile
+          </Link>{" "}
+          and make a new draft, or change the lines here.
+        </p>
+        <ul className="space-y-4">
+          {questions.map((item) => (
+            <li key={item.line} className="max-w-prose space-y-1 wrap-anywhere">
+              <p className="font-medium">{item.question}</p>
+              <p className="text-muted-foreground">
+                {item.place}: {item.line}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
   );
 }
 

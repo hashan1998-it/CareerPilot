@@ -304,10 +304,14 @@ export interface Letter {
 }
 
 interface DocumentBase extends DocumentRow {
-  /** For a CV draft by Codex: what it reworded, and how much was not used. */
+  /** For a CV drafted by Codex: what it reworded, how much was not used, and more help. */
   changes: {
     reworded: { place: string; before: string; after: string }[];
     refused: number;
+    /** What matters most in the advert. Older drafts do not have it. */
+    terms?: { term: string; in_cv: boolean }[];
+    /** Facts that only the user knows and that would make a line stronger. */
+    questions?: { place: string; line: string; question: string }[];
   } | null;
   /** What the fact check found. */
   notes: string[];

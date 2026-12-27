@@ -53,6 +53,18 @@ COMPANY_REPORT = {
 }  # fmt: skip
 
 CV_DRAFT = {
+    "terms": ["SQL", "Python", "must juggle"],  # The last one is in no advert.
+    "title": "",
+    "focus": ["SQL"],
+    "projects": [],
+    "questions": [
+        {
+            "section": "experience",
+            "number": 1,
+            "line": 1,
+            "question": "How many bookings did the APIs handle?",
+        }
+    ],
     "summary": "Developer who builds booking APIs with Python.",
     "skills": ["SQL", "Juggling", "Python"],
     "experience": [

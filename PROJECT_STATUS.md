@@ -69,6 +69,8 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Skills in an answer that the profile does not mention are found by CareerPilot's own word lists, not by Codex.
 - Only the newest mock interview can be changed. Deleting one also deletes the feedback in `ai_tasks`, because it repeats the answers.
 - Adding an interview date to an untracked job starts tracking it as "Interview"; a status the user already set is not changed.
+- CV drafts (version 2 of `cv_draft`): Codex names the advert's deciding terms, picks a title and focus skills, and rewrites summary, job and project lines as achievements. The headline is put together here from the user's own titles and skills. A line that changes a number, skill or claim is still refused. `coverage` compares the terms with the CV by fixed rules; it is not an ATS score.
+- Decision: a missing result is never written. Codex asks the user for it, and the question goes away when the line is changed.
 - Deleting a document or a version also clears the stored Codex answers for it, because they repeat the text. Older backups still contain it.
 - Backups: `backups.py` and `api/backups.py`. A restore is checked and copied to `restore.db` at once, and replaces the database at the next start, because the background threads keep state in memory. The present data is backed up first; a database that cannot be read is copied as it is. Codex requests that waited in the backup are cancelled.
 - Only names from the list of files in the backups folder are accepted, so a request cannot reach other files.

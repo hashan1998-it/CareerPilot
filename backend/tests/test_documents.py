@@ -384,6 +384,14 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
             {"place": "Summary", "before": plain(PERSON["summary"]), "after": content["summary"]}
         ],
         "refused": 1,
+        "terms": [{"term": "SQL", "in_cv": True}, {"term": "Python", "in_cv": True}],
+        "questions": [
+            {
+                "place": "Software Engineer, Example Hotels",
+                "line": "Built booking APIs with Python",
+                "question": "How many bookings did the APIs handle?",
+            }
+        ],
     }
     same = ("full_name", "email", "phone", "location", "links", "education", "certifications")
     assert all(content[key] == PROFILE.model_dump(mode="json")[key] for key in same)
@@ -424,6 +432,73 @@ def test_a_line_can_be_reworded_or_split():
         "Developed **booking APIs** in Python\nTuned SQL queries\nWorked for 40 hotels\n"
     )
     assert PROFILE.experience[0].description.startswith("• Built")  # The profile is untouched.
+
+
+def tailored(**answer):
+    return _cv(1, PROFILE, CvDraft.model_validate(CV_DRAFT | {"experience": []} | answer))
+
+
+@pytest.mark.parametrize(
+    ("title", "focus", "headline"),
+    [
+        ("Backend Engineer", ["SQL", "Python", "Juggling"], "Backend Engineer | SQL, Python"),
+        ("software engineer", ["Playwright"], "Software Engineer | Playwright"),
+        ("Senior Architect", ["SQL"], PERSON["headline"]),  # Never held.
+        ("Backend Engineer", ["Kubernetes"], PERSON["headline"]),
+    ],
+)
+def test_a_headline_has_only_own_titles_and_skills(title, focus, headline):
+    assert tailored(title=title, focus=focus).content.headline == headline
+
+
+def test_projects_are_reworded_and_ordered():
+    person = PERSON | {
+        "projects": [*PERSON["projects"], {"name": "Lamp", "description": "Made a lamp"}]
+    }
+    profile = ProfileData.model_validate(person)
+    projects = [
+        {"project": 2, "points": [{"line": 1, "text": "Made a lamp for 3 hotels"}]},
+        {
+            "project": 1,
+            "points": [{"line": 1, "text": "Created an end-to-end timetable, certificate offices"}],
+        },
+    ]
+    questions = [
+        {"section": "projects", "number": 1, "line": 1, "question": "How many offices use it?"},
+        {"section": "projects", "number": 2, "line": 1, "question": "Was it 90% brighter?"},
+        {"section": "projects", "number": 7, "line": 1, "question": "What?"},
+    ]
+    answer = CvDraft.model_validate(CV_DRAFT | {"projects": projects, "questions": questions})
+    result = _cv(1, profile, answer)
+    lamp, ferry = result.content.projects
+    assert (lamp.name, lamp.description) == ("Lamp", "Made a lamp")
+    assert ferry.description == "Created an end-to-end **timetable**, certificate offices"
+    assert ferry.links == profile.projects[0].links
+    assert result.changes["questions"] == [
+        {
+            "place": "Ferry Finder - Timetable",
+            "line": "Created an end-to-end timetable, certificate offices",
+            "question": "How many offices use it?",
+        }
+    ]
+
+
+def test_missing_terms_are_shown_and_an_edit_updates_the_help(assisted, ai):
+    ai.replies = [CV_DRAFT | {"terms": ["Python", "3+ years", "python"]}]
+    job_id = add(assisted)
+    draft(assisted, job_id)
+    cv = latest(assisted, job_id)
+    assert cv["changes"]["terms"] == [
+        {"term": "Python", "in_cv": True},
+        {"term": "3+ years", "in_cv": False},
+    ]
+    job = cv["content"]["experience"][0]
+    job["description"] = job["description"].replace("with Python", "with Python for 3+ years")
+    body = {"content": cv["content"]}
+    edited = assisted.patch(f"/api/v1/documents/{cv['id']}", json=body).json()
+    assert [term["in_cv"] for term in edited["changes"]["terms"]] == [True, True]
+    assert edited["changes"]["questions"] == []  # The line was changed.
+    assert edited["changes"]["reworded"] == []
 
 
 def test_a_useless_draft_is_a_failure(assisted, ai):

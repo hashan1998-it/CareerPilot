@@ -75,6 +75,11 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
   await cv.getByRole("link", { name: "Open the CV" }).click();
   await expect(page.getByText(/found nothing that differs/)).toBeVisible();
   await expect(page.getByText(/kept in 1 place,/)).toBeVisible(); // The invented award.
+  await expect(page.getByText(/shows 2 of the 2 things/)).toBeVisible();
+  await expect(page.getByText("How many bookings did the APIs handle?")).toBeVisible();
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/cv.png`, fullPage: true });
+  }
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
     "Tuned SQL queries for 40 hotels\nBuilt booking APIs with Python",
   );
