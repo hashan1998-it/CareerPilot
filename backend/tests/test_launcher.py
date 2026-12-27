@@ -31,9 +31,9 @@ def launch(tmp_path):
     }
     started = []
 
-    def start(**extra):
+    def start(command=("-m", "careerpilot"), **extra):
         process = subprocess.Popen(
-            [sys.executable, "-m", "careerpilot", "--no-browser"],
+            [sys.executable, *command, "--no-browser"],
             env=env | extra, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )  # fmt: skip
         started.append(process)
@@ -108,6 +108,23 @@ def test_an_older_copy_is_not_mistaken_for_this_one(launch):
         server.shutdown()
     assert process.returncode == 1
     assert "older copy of CareerPilot is still running" in output
+
+
+def test_ctrl_c_stops_it_without_an_error(launch):
+    start, _ = launch
+    # Windows cannot send Ctrl+C to one background process, so it sends itself the same signal.
+    code = (
+        "import signal, sys, threading; from careerpilot.__main__ import main, running_build; "
+        "from careerpilot.config import Config; "
+        "stop = lambda: signal.raise_signal(signal.SIGINT) if running_build(Config.from_env()) "
+        "else again(); "
+        "again = lambda: threading.Timer(0.25, stop).start(); again(); sys.exit(main())"
+    )
+    process = start(command=["-c", code])
+    output = process.communicate(timeout=30)[0]
+    assert process.returncode == 0, output
+    assert output.rstrip().endswith("CareerPilot has stopped.")
+    assert "Traceback" not in output
 
 
 def test_port_used_by_another_program_is_explained(launch):

@@ -108,7 +108,10 @@ def main() -> int:
     # Uvicorn's own error log would print full tracebacks, which can contain personal data.
     logging.getLogger("uvicorn.error").addFilter(_drop_tracebacks)
     server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None))
-    server.run(sockets=[sock])
+    try:
+        server.run(sockets=[sock])
+    except KeyboardInterrupt:  # Raised again by Uvicorn after it has shut down properly.
+        print("CareerPilot has stopped.", flush=True)
     return 0 if server.started else 1
 
 
