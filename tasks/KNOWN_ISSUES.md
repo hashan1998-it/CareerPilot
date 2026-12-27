@@ -19,3 +19,5 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - With 10,000 stored jobs, a changed profile takes over a minute to be reflected in every score.
 - If CareerPilot is killed during a Codex request, that one request may still finish in the background; its answer is lost.
 - Updating the Codex CLI turns AI features off until the new version has been checked.
+- Company reports only repeat what the employer says in its own adverts. There is no independent research.
+- A quote check catches invented evidence, not a wrong conclusion from a real quote.

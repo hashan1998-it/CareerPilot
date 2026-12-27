@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from careerpilot.ai.kinds import KINDS, Kind, Output
+from careerpilot.ai.kinds import KINDS, Kind
+from careerpilot.ai.output import Output
 from careerpilot.ai.provider import AIError, Health
 from careerpilot.ai.service import AIService
 from careerpilot.app import create_app

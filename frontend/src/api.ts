@@ -191,6 +191,53 @@ export interface Task {
   ended_at: string | null;
 }
 
+export type RequirementStatus = "met" | "partly" | "not_shown" | "unclear";
+
+export interface JobReport {
+  summary: string;
+  requirements: {
+    requirement: string;
+    importance: "required" | "advantage";
+    status: RequirementStatus;
+    advert_quote: string;
+    profile_quote: string | null;
+    explanation: string;
+  }[];
+  conditions: { condition: string; advert_quote: string }[];
+  keywords: { term: string; in_profile: boolean }[];
+  unknowns: string[];
+  recommendation: "apply" | "consider" | "skip" | "unclear";
+  reasons: string[];
+  /** Statements left out because their quote was not found. */
+  removed: number;
+}
+
+export interface CompanyReport {
+  summary: string;
+  facts: { topic: string; statement: string; advert_number: number; quote: string }[];
+  concerns: { concern: string; advert_number: number; quote: string }[];
+  not_found: string[];
+  questions: string[];
+  removed: number;
+  sources: { number: number; job_id: number; title: string; posted: string | null }[];
+}
+
+export interface Report<T> {
+  result: T | null;
+  created_at: string | null;
+  /** The advert, the profile or the preferences have changed since. */
+  outdated: boolean;
+  task: Task | null;
+  /** Why a report cannot be made now. */
+  unavailable: string | null;
+}
+
+export interface Reports {
+  enabled: boolean;
+  job: Report<JobReport>;
+  company: Report<CompanyReport>;
+}
+
 export interface AiStatus {
   enabled: boolean;
   ready: boolean;
@@ -277,6 +324,10 @@ export const savePreferences = (preferences: Preferences) =>
 
 export const getAiStatus = (signal: AbortSignal) => request<AiStatus>("/ai/status", { signal });
 export const testAi = () => send<Task>("POST", "/ai/test", {});
+export const getReports = (jobId: number, signal: AbortSignal) =>
+  request<Reports>(`/jobs/${jobId}/analyses`, { signal });
+export const makeReport = (jobId: number, kind: "job" | "company", fresh: boolean) =>
+  send<Task>("POST", `/jobs/${jobId}/analyses`, { kind, fresh });
 export const getTask = (id: number, signal: AbortSignal) =>
   request<Task>(`/tasks/${id}`, { signal });
 export const cancelTask = (id: number) => send<Task>("POST", `/tasks/${id}/cancel`, {});

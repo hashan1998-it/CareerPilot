@@ -1,12 +1,14 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
-import { useNavigate, useLocation, useParams } from "react-router";
+import { useNavigate, useLocation, useParams, useSearchParams } from "react-router";
 import { getJob, type JobDetail } from "../../api";
 import { Loaded, PageHeader, Section } from "../../components/page";
 import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
 import { MatchSection } from "./MatchSection";
+import { CompanyReportTab, JobReportTab } from "./Reports";
 import { date, isOld, MODES, place, salary } from "./format";
 
 const isScoring = (job: JobDetail) => job.scoring;
@@ -16,6 +18,9 @@ export function JobPage() {
   const load = useCallback((signal: AbortSignal) => getJob(id, signal), [id]);
   const [state, retry] = useLoad(load, isScoring);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("tab") ?? "";
+  const tab = ["report", "company"].includes(wanted) ? wanted : "overview";
   const { key } = useLocation();
   const job = state.status === "ready" ? state.data : null;
   return (
@@ -34,7 +39,30 @@ export function JobPage() {
         description={job ? (job.company ?? "Company not stated") : undefined}
       />
       <Loaded state={state} retry={retry}>
-        {(data) => <Details job={data} />}
+        {(data) => (
+          <Tabs
+            value={tab}
+            // Replacing the address keeps "Back to jobs" one step away.
+            onValueChange={(next) =>
+              setParams(next === "overview" ? {} : { tab: next }, { replace: true })
+            }
+          >
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="report">Job report</TabsTrigger>
+              <TabsTrigger value="company">Company</TabsTrigger>
+            </TabsList>
+            <TabsContent value="overview" className="mt-4">
+              <Details job={data} />
+            </TabsContent>
+            <TabsContent value="report" className="mt-4">
+              <JobReportTab jobId={data.id} />
+            </TabsContent>
+            <TabsContent value="company" className="mt-4">
+              <CompanyReportTab jobId={data.id} />
+            </TabsContent>
+          </Tabs>
+        )}
       </Loaded>
     </>
   );

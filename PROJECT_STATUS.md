@@ -1,10 +1,10 @@
 # Project status
-**Current phase: 06, the Codex adapter, complete (2026-12-27).** Next: Phase 07, job and company reports, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 07, job and company reports, built and tested with stand-ins (2026-12-27). Not complete:** the trial with real Codex answers needs the owner's approval. Phase 06 is complete. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 07 from tasks/BACKLOG.md: add job and company tasks to `backend/careerpilot/ai/kinds.py`.
+1. After the owner approves: run `python report_live_check.py --yes` in `backend` (two real Codex requests about an invented person and employer) and judge the reports. Then finish Phase 07 and start Phase 08.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
@@ -36,8 +36,13 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Each open job has one saved score, tied to the profile, preferences, month and rules it was made from. Scoring happens outside the database lock, because holding it blocked the user from saving during a test with 10,000 jobs.
 - We Work Remotely labels jobs "Anywhere in the World" even when it lists the accepted countries. That list is now stored (`allowed_countries`) and decides eligibility. Jobs stored earlier get it at their next check, if still in the feed.
 - Codex (`backend/careerpilot/ai`): `provider.py` is the interface, `codex.py` the only real implementation, `kinds.py` the kinds of task with their instructions and answer format, `service.py` the queue, cache and limits. To add a task, add a `Kind`; its data comes from the database by job.
-- Codex is off until the owner turns it on in Settings, which is also the consent to send text to OpenAI. Nothing is sent without a click. Only a connection test exists so far; job analysis is Phase 07.
+- Codex is off until the owner turns it on in Settings, which is also the consent to send text to OpenAI. Nothing is sent without a click.
 - Every run: a tested CLI version, signed in with ChatGPT, tools switched off, an empty working folder that is deleted afterwards, no API keys or other variables passed on, a 3-minute limit. Any tool use or unknown event stops the run and its answer is discarded.
+- Reports (`ai/reports.py`): the job report compares one advert with the profile; the company report uses up to five of the employer's own adverts and nothing else. No website is contacted. Name, email, phone, address and links are removed first; employers, job titles, descriptions and education are sent.
+- Codex must quote its evidence. Statements whose advert quote is not found are removed, and "met" without a real profile quote becomes "unclear". The page says how many were changed. This cannot prove that a conclusion is right.
+- Decision: finished reports stay in `ai_tasks`, whose input hash also shows when a report is outdated. The `analyses` table from the first schema is unused, because it would hold a second copy.
+- Remote OK adverts are sent only when the user asks for a report on that very job, never as extra material for another one (docs/JOB_SOURCES.md).
+- `button.tsx` has a local contrast fix (`hover:bg-primary/90`). Do not overwrite it.
 - A new Codex version switches the feature off until `codex_live_check.py` passes and the version is added to `TESTED_VERSIONS`.
 - One task runs at a time. Answers are reused for the same task, data, instructions version and model. Failures are never repeated automatically, because they can cost quota. After a crash, waiting tasks continue and a running one is marked failed. The daily limit (20 by default) counts every request started.
 - Codex has no stable error codes in its output, so quota and sign-in problems are recognised by their wording.
@@ -122,6 +127,15 @@ Phase 06, run on 2026-12-27:
 | `python codex_live_check.py --yes`, approved by the owner, Codex 0.180.0 | Passed. Three real requests with invented text: a correct structured answer (6,735 input and 18 output tokens); reading a file outside the folder and writing files were both stopped at the first tool call |
 
 The live check shows that a run is stopped as soon as Codex reaches for a tool, that the test file's content did not come back and that the file outside the folder was not created. Because the runs were stopped, it does not show what the remaining tool could have done without the stop. Quota, sign-in, timeout, cancellation and malformed answers were tested with a stand-in program only; the real wording of a quota error has not been seen.
+
+Phase 07, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 11 checks passed, including report, component and browser tests |
+| `python report_live_check.py --yes` | **Not run yet.** It needs the owner's approval |
+
+No real report has been made, so the quality of Codex's answers is unknown.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

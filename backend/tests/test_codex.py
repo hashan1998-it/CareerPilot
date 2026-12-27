@@ -12,7 +12,8 @@ from pydantic import Field
 
 from careerpilot.ai import codex
 from careerpilot.ai.codex import CodexProvider, find_codex, problem_in
-from careerpilot.ai.kinds import ConnectionTest, Output
+from careerpilot.ai.kinds import ConnectionTest
+from careerpilot.ai.output import Output
 from careerpilot.ai.provider import AIError, Cancelled, Health, strict_schema
 
 FAKE = str(Path(__file__).parent / "fake_codex.py")

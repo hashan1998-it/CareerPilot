@@ -90,7 +90,7 @@ class AIService:
         settings = read_settings(session)
         if not settings.ai_enabled:
             raise AppError(409, "ai_off", "Turn on Codex in Settings first.")
-        key = self._key(kind, KINDS[kind].data(session, job_id))
+        key = self.key(session, kind, job_id)
         usable = ACTIVE if fresh else (*ACTIVE, "completed")
         known = session.scalar(
             select(AITask)
@@ -112,6 +112,10 @@ class AIService:
         session.commit()
         self._wake.set()
         return task
+
+    def key(self, session: Session, kind: str, job_id: int | None) -> str:
+        """Identifies the question. It changes when the advert or the profile does."""
+        return self._key(kind, KINDS[kind].data(session, job_id))
 
     def cancel(self, session: Session, task_id: int) -> AITask | None:
         begin_write(session)
@@ -181,9 +185,10 @@ class AIService:
                 key = self._key(task.kind, data)
             answer = self.provider.ask(kind.prompt(data), strict_schema(kind.output), cancel)
             try:
-                result = kind.output.model_validate_json(answer.text)
+                parsed = kind.output.model_validate_json(answer.text)
             except ValidationError as exc:
                 raise AIError("malformed") from exc
+            result = kind.check(data, parsed)
         except Cancelled:
             if self._stop.is_set():
                 self._fail(task_id, "interrupted")
@@ -200,7 +205,7 @@ class AIService:
                 task_id,
                 status="completed",
                 input_hash=key,
-                result_json=result.model_dump(mode="json"),
+                result_json=result,
                 **_usage(answer),
             )
 

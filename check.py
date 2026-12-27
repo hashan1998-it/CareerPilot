@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SCRIPTS = ROOT / "backend/.venv/Scripts"
 NPM = shutil.which("npm") or "npm"
-AI_TESTS = ["tests/test_ai_tasks.py", "tests/test_codex.py"]
+AI_TESTS = ["tests/test_ai_tasks.py", "tests/test_codex.py", "tests/test_reports.py"]
 JOB_TESTS = ["tests/test_discovery.py", "tests/test_matching.py", "tests/test_match_service.py"]
 LAUNCHER_TESTS = ["tests/test_launcher.py"]
 PYTEST = [SCRIPTS / "python.exe", "-m", "pytest", "-q", "-p", "no:cacheprovider"]

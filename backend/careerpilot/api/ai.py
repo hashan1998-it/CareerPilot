@@ -4,13 +4,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from careerpilot.ai.provider import MESSAGES
 from careerpilot.ai.service import AIService, used_today
 from careerpilot.api.deps import SessionDep
 from careerpilot.api.settings import read_settings
 from careerpilot.errors import AppError
-from careerpilot.models import AITask
+from careerpilot.models import AITask, Job
 
 router = APIRouter()
 
@@ -69,6 +70,69 @@ def read_status(request: Request, session: SessionDep) -> AIStatus:
 def test_connection(request: Request, session: SessionDep) -> Task:
     """One small real request with invented text."""
     task = _service(request).submit(session, "connection_test", fresh=True)
+    return Task.model_validate(task)
+
+
+class Report(BaseModel):
+    """`kind` says how to read `result`; see careerpilot/ai/reports.py."""
+
+    result: dict[str, Any] | None  # The newest finished report.
+    created_at: datetime | None
+    outdated: bool  # The advert, the profile or the preferences have changed since.
+    task: Task | None  # The newest request, whatever became of it.
+    unavailable: str | None  # Why a report cannot be made now.
+
+
+class Reports(BaseModel):
+    enabled: bool
+    job: Report
+    company: Report
+
+
+class NewReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["job", "company"]
+    fresh: bool = False  # Ask again even if nothing has changed.
+
+
+def _report(service: AIService, session: Session, job_id: int, kind: str) -> Report:
+    tasks = (
+        select(AITask)
+        .where(AITask.kind == kind, AITask.job_id == job_id)
+        .order_by(AITask.id.desc())
+        .limit(1)
+    )
+    latest = session.scalar(tasks)
+    done = session.scalar(tasks.where(AITask.status == "completed"))
+    key = problem = None
+    try:
+        key = service.key(session, kind, job_id)
+    except AppError as exc:
+        problem = exc.message
+    return Report(
+        result=done.result_json if done else None,
+        created_at=done.ended_at if done else None,
+        outdated=done is not None and key is not None and done.input_hash != key,
+        task=Task.model_validate(latest) if latest else None,
+        unavailable=problem,
+    )
+
+
+@router.get("/jobs/{job_id}/analyses")
+def read_reports(job_id: int, request: Request, session: SessionDep) -> Reports:
+    if session.get(Job, job_id) is None:
+        raise AppError(404, "not_found", "This job does not exist.")
+    service = _service(request)
+    return Reports(
+        enabled=read_settings(session).ai_enabled,
+        job=_report(service, session, job_id, "job_report"),
+        company=_report(service, session, job_id, "company_report"),
+    )
+
+
+@router.post("/jobs/{job_id}/analyses", status_code=202)
+def make_report(job_id: int, body: NewReport, request: Request, session: SessionDep) -> Task:
+    task = _service(request).submit(session, f"{body.kind}_report", job_id, fresh=body.fresh)
     return Task.model_validate(task)
 
 

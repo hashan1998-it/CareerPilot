@@ -25,3 +25,6 @@ Add a match score with an explanation for every open job, eligibility checks, an
 
 ## Phase 06 Codex connection (2026-12-27)
 Add the locked-down Codex adapter, a queue with cancellation, reuse of answers and a daily limit, and the Codex section in Settings. Codex is off until it is turned on there. The database moves to version 0004 after an automatic backup. The app starts faster.
+
+## Phase 07 reports (2026-12-27)
+Add the job report and the company report as tabs on the job page, with quoted evidence that is checked against the advert and the profile.
