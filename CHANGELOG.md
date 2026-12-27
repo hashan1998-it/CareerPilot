@@ -44,3 +44,6 @@ The measures now come from the owner's own template: spare height is spread over
 
 ## Phase 09 applications (2026-12-27)
 Add saved jobs, a checklist for applying to each job, status tracking with history, notes and reminders, and the Applications page with a board and a list. You still send every application yourself. The database moves to version 0007 after an automatic backup.
+
+## Phase 10 interview preparation (2026-12-27)
+Add interview dates, likely questions and story prompts for each job, written mock interviews with feedback, and the Interview Prep page. General questions and practice work without Codex. The database moves to version 0008 after an automatic backup.

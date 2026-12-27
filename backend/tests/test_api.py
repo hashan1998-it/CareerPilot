@@ -30,7 +30,7 @@ def test_health_reports_database_and_schema(client):
         "build": BUILD,
         "status": "ok",
         "database": "ok",
-        "schema_revision": "0007",
+        "schema_revision": "0008",
     }
 
 

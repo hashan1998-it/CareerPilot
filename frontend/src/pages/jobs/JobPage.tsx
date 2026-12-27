@@ -1,5 +1,5 @@
 import { ArrowLeft, Bookmark, ExternalLink } from "lucide-react";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useRef } from "react";
 import { useNavigate, useLocation, useParams, useSearchParams } from "react-router";
 import { getJob, getJobApplication, type JobDetail } from "../../api";
 import { Loaded, PageHeader, Section } from "../../components/page";
@@ -12,12 +12,13 @@ import { STATUSES } from "../applications/format";
 import { useApplication } from "../applications/useApplication";
 import { ApplyTab } from "./ApplyTab";
 import { DocumentsTab } from "./DocumentsTab";
+import { InterviewTab } from "./InterviewTab";
 import { MatchSection } from "./MatchSection";
 import { CompanyReportTab, JobReportTab } from "./Reports";
 import { TrackingTab } from "./TrackingTab";
 import { date, isOld, MODES, place, salary } from "./format";
 
-const TABS = ["report", "company", "documents", "apply", "tracking"];
+const TABS = ["report", "company", "documents", "apply", "interview", "tracking"];
 const isScoring = (job: JobDetail) => job.scoring;
 
 export function JobPage() {
@@ -68,6 +69,8 @@ function Job({
   const [state, reload] = useLoad(load);
   const change = useApplication(reload);
   const application = state.status === "ready" ? state.data.application : null;
+  const practised = useRef(false);
+  practised.current ||= tab === "interview";
   return (
     <>
       {state.status === "ready" && (
@@ -107,6 +110,7 @@ function Job({
           <TabsTrigger value="company">Company</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
           <TabsTrigger value="apply">Apply</TabsTrigger>
+          <TabsTrigger value="interview">Interview</TabsTrigger>
           <TabsTrigger value="tracking">Tracking</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4">
@@ -125,6 +129,10 @@ function Job({
           <Loaded state={state} retry={reload}>
             {(data) => <ApplyTab jobId={job.id} data={data} change={change} />}
           </Loaded>
+        </TabsContent>
+        {/* It stays on the page once it was opened, so that a mock interview can go on. */}
+        <TabsContent value="interview" className="mt-4" forceMount hidden={tab !== "interview"}>
+          {practised.current && <InterviewTab jobId={job.id} applicationId={application?.id ?? null} onDateAdded={reload} />}
         </TabsContent>
         {/* It stays on the page so that looking at another tab does not lose unsaved notes. */}
         <TabsContent value="tracking" className="mt-4" forceMount hidden={tab !== "tracking"}>

@@ -123,7 +123,7 @@ def _application(session: Session, application_id: int) -> Application:
     return application
 
 
-def _job(session: Session, job_id: int) -> Job:
+def find_job(session: Session, job_id: int) -> Job:
     job = session.get(Job, job_id)
     if job is None:
         raise AppError(404, "not_found", "This job does not exist.")
@@ -216,7 +216,7 @@ def _detail(session: Session, application: Application) -> ApplicationDetail:
     )
 
 
-def _set_status(session: Session, application: Application, status: Status) -> None:
+def set_status(session: Session, application: Application, status: Status) -> None:
     old = application.status if application.id else None
     if old == status:
         return
@@ -259,7 +259,7 @@ def _steps(session: Session, job: Job) -> list[Step]:
 @router.get("/jobs/{job_id}/application")
 def job_application(job_id: int, session: SessionDep) -> JobApplication:
     """How to apply for this job, and how far the user is."""
-    job = _job(session, job_id)
+    job = find_job(session, job_id)
     application = session.scalar(select(Application).where(Application.job_id == job_id))
     return JobApplication(
         application=_detail(session, application) if application else None,
@@ -275,11 +275,11 @@ def list_applications(session: SessionDep) -> list[ApplicationRow]:
 @router.post("/applications", status_code=201)
 def start_application(body: NewApplication, session: SessionDep) -> ApplicationDetail:
     begin_write(session)
-    _job(session, body.job_id)
+    find_job(session, body.job_id)
     if session.scalar(select(Application.id).where(Application.job_id == body.job_id)):
         raise AppError(409, "conflict", "This job is already saved. Reload the page to see it.")
     application = Application(job_id=body.job_id)
-    _set_status(session, application, body.status)
+    set_status(session, application, body.status)
     session.commit()
     return _detail(session, application)
 
@@ -296,7 +296,7 @@ def edit_application(
     begin_write(session)
     application = _application(session, application_id)
     if body.status:
-        _set_status(session, application, body.status)
+        set_status(session, application, body.status)
     if "applied_at" in body.model_fields_set:
         application.applied_at = body.applied_at
     if body.notes is not None:

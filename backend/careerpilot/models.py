@@ -241,6 +241,16 @@ class Interview(Base):
     notes: Mapped[str | None]
 
 
+class MockInterview(Base):
+    """A written practice interview. The feedback on it is in ai_tasks."""
+
+    __tablename__ = "mock_interviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    content_json: Mapped[dict[str, Any]]  # {"items": [{question, kind, tip, answer}]}
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class Reminder(Base):
     __tablename__ = "reminders"
     id: Mapped[int] = mapped_column(primary_key=True)

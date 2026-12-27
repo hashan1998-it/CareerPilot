@@ -73,9 +73,78 @@ LETTER_DRAFT = {
     ]
 }
 
+PREP = {
+    "questions": [
+        {
+            "question": f"Invented question {number} about Python?",
+            "kind": kind,
+            "why": "The advert asks for it.",
+            "advert_quote": "Python",
+            "profile_quote": "Python",
+            "tip": "Talk about your own work.",
+        }
+        for number, kind in enumerate(
+            ["experience", "technical", "technical", "technical", "behavioural", "practical"], 1
+        )
+    ]
+    + [
+        {
+            "question": "How do you juggle?",
+            "kind": "technical",
+            "why": "Invented.",
+            "advert_quote": "must juggle",  # Not in any advert.
+            "profile_quote": None,
+            "tip": "Invented.",
+        }
+    ],
+    "stories": [
+        {
+            "theme": "Your work with Python",
+            "profile_quote": "Python",
+            "situation": "What was going on?",
+            "task": "What did you have to do?",
+            "action": "What did you do yourself?",
+            "result": "How did it end?",
+        },
+        {
+            "theme": "The juggling prize",
+            "profile_quote": "won a juggling prize",
+            "situation": "?",
+            "task": "?",
+            "action": "?",
+            "result": "?",
+        },
+    ],
+    "review": ["SQL"],
+    "to_ask": ["How large is the team?"],
+}
+
+
+def feedback(number, quote=None):
+    return {
+        "number": number,
+        "rating": "good_start",
+        "good": ["You answer the question."],
+        "improve": ["Say how it ended."],
+        "missing": ["result"],
+        "quote": quote,
+        "follow_up": "What would you do differently?",
+    }
+
+
+FEEDBACK = {
+    "summary": "An invented summary of the interview.",
+    "priorities": ["End each story with its result."],
+    "answers": [feedback(number, "never said this") for number in range(1, 6)],
+}
+
 
 def usual_answer(schema):
     fields = schema["properties"]
+    if "stories" in fields:
+        return PREP
+    if "priorities" in fields:
+        return FEEDBACK
     if "paragraphs" in fields:
         return LETTER_DRAFT
     if "experience" in fields:

@@ -106,7 +106,7 @@ function Tracking({ data, change }: { data: Application; change: ApplicationChan
         onClick={() =>
           setQuestion({
             title: "Stop tracking this job?",
-            text: "Its status history, notes and reminders will be deleted. The job and its documents stay.",
+            text: "Its status history, notes, reminders and interview dates will be deleted. The job, its documents and your mock interviews stay.",
             confirm: "Delete",
             cancel: "Keep it",
             onConfirm: () => void change.remove(data.id),

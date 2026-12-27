@@ -17,6 +17,15 @@ from careerpilot.ai.drafts import (
     prepare_cv,
     prepare_letter,
 )
+from careerpilot.ai.interviews import (
+    FEEDBACK_INSTRUCTIONS,
+    PREP_INSTRUCTIONS,
+    InterviewFeedback,
+    InterviewPrep,
+    check_feedback,
+    check_prep,
+    feedback_data,
+)
 from careerpilot.ai.output import Output
 from careerpilot.ai.reports import (
     COMPANY_INSTRUCTIONS,
@@ -74,6 +83,10 @@ KINDS: dict[str, Kind] = {
     "company_report": Kind(1, COMPANY_INSTRUCTIONS, CompanyReport, company_data, check_company),
     "cv_draft": Kind(1, CV_INSTRUCTIONS, CvDraft, draft_data, prepare=prepare_cv),
     "letter_draft": Kind(1, LETTER_INSTRUCTIONS, LetterDraft, draft_data, prepare=prepare_letter),
+    "interview_prep": Kind(1, PREP_INSTRUCTIONS, InterviewPrep, job_data, check_prep),
+    "interview_feedback": Kind(
+        1, FEEDBACK_INSTRUCTIONS, InterviewFeedback, feedback_data, check_feedback
+    ),
     "connection_test": Kind(
         version=1,
         instructions="List the skills that this invented advert asks for.",

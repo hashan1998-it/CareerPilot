@@ -95,7 +95,7 @@ class NewReport(BaseModel):
     fresh: bool = False  # Ask again even if nothing has changed.
 
 
-def _report(service: AIService, session: Session, job_id: int, kind: str) -> Report:
+def report_of(service: AIService, session: Session, job_id: int, kind: str) -> Report:
     tasks = (
         select(AITask)
         .where(AITask.kind == kind, AITask.job_id == job_id)
@@ -125,8 +125,8 @@ def read_reports(job_id: int, request: Request, session: SessionDep) -> Reports:
     service = _service(request)
     return Reports(
         enabled=read_settings(session).ai_enabled,
-        job=_report(service, session, job_id, "job_report"),
-        company=_report(service, session, job_id, "company_report"),
+        job=report_of(service, session, job_id, "job_report"),
+        company=report_of(service, session, job_id, "company_report"),
     )
 
 

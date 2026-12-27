@@ -263,36 +263,36 @@ vague duties or unusual hours, each with an exact quote. Empty if there are none
 # How it is checked
 
 
-def _tokens(text: str) -> str:
+def tokens(text: str) -> str:
     """Letters and digits only, because quotes often change bullets, dashes and line breaks."""
     return f" {' '.join(re.findall(r'[^\W_]+[+#]*', text.casefold()))} "
 
 
-def _quoted(quote: str | None, text: str) -> bool:
-    parts = [_tokens(part) for part in re.split(r"\.\.\.|…", quote or "")]
+def quoted(quote: str | None, text: str) -> bool:
+    parts = [tokens(part) for part in re.split(r"\.\.\.|…", quote or "")]
     parts = [part for part in parts if part.strip()]
     return bool(parts) and all(part in text for part in parts)
 
 
-def _strings(node: Any) -> list[str]:
+def strings(node: Any) -> list[str]:
     if isinstance(node, dict):
-        return [text for value in node.values() for text in _strings(value)]
+        return [text for value in node.values() for text in strings(value)]
     if isinstance(node, list):
-        return [text for value in node for text in _strings(value)]
+        return [text for value in node for text in strings(value)]
     return [node] if isinstance(node, str) else []
 
 
 def check_job(data: dict[str, Any], report: JobReport) -> dict[str, Any]:
-    advert = _tokens(f"{data['advert']['title']}\n{data['advert']['text']}")
+    advert = tokens(f"{data['advert']['title']}\n{data['advert']['text']}")
     # One field per line, joined by a mark that no quote can contain.
-    profile = " | ".join(_tokens(text) for text in _strings(data["candidate"]))
+    profile = " | ".join(tokens(text) for text in strings(data["candidate"]))
     requirements = []
     removed = 0
     for item in report.requirements[:MAX_ITEMS]:
-        if not _quoted(item.advert_quote, advert):
+        if not quoted(item.advert_quote, advert):
             removed += 1
             continue
-        if not _quoted(item.profile_quote, profile):
+        if not quoted(item.profile_quote, profile):
             if item.profile_quote:
                 removed += 1
             item.profile_quote = None
@@ -300,17 +300,17 @@ def check_job(data: dict[str, Any], report: JobReport) -> dict[str, Any]:
                 item.status = "unclear"
                 item.explanation = "The evidence given for this was not found in your profile."
         requirements.append(item)
-    conditions = [item for item in report.conditions if _quoted(item.advert_quote, advert)]
+    conditions = [item for item in report.conditions if quoted(item.advert_quote, advert)]
     removed += len(report.conditions) - len(conditions)
     if report.requirements and not requirements:
         raise AIError("malformed")  # Nothing in it can be trusted.
-    keywords = dict.fromkeys(word for word in report.keywords if _quoted(word, advert))
+    keywords = dict.fromkeys(word for word in report.keywords if quoted(word, advert))
     result = report.model_dump(mode="json")
     return result | {
         "requirements": [item.model_dump(mode="json") for item in requirements],
         "conditions": [item.model_dump(mode="json") for item in conditions[:MAX_ITEMS]],
         "keywords": [
-            {"term": word, "in_profile": _quoted(word, profile)} for word in list(keywords)[:15]
+            {"term": word, "in_profile": quoted(word, profile)} for word in list(keywords)[:15]
         ],
         "unknowns": report.unknowns[:MAX_ITEMS],
         "reasons": report.reasons[:4],
@@ -320,13 +320,13 @@ def check_job(data: dict[str, Any], report: JobReport) -> dict[str, Any]:
 
 def check_company(data: dict[str, Any], report: CompanyReport) -> dict[str, Any]:
     adverts = {
-        advert["number"]: (_tokens(f"{advert['title']}\n{advert['text']}"), advert)
+        advert["number"]: (tokens(f"{advert['title']}\n{advert['text']}"), advert)
         for advert in data["adverts"]
     }
 
     def supported(item: Fact | Concern) -> bool:
         text, _ = adverts.get(item.advert_number, ("", None))
-        return _quoted(item.quote, text)
+        return quoted(item.quote, text)
 
     facts = [item for item in report.facts if supported(item)]
     concerns = [item for item in report.concerns if supported(item)]

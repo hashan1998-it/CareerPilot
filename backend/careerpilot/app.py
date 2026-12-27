@@ -18,6 +18,7 @@ from careerpilot.api import (
     dashboard,
     documents,
     health,
+    interviews,
     jobs,
     profile,
     settings,
@@ -79,6 +80,7 @@ def create_app(config: Config, provider: Provider | None = None) -> FastAPI:
     app.include_router(ai.router, prefix=API)
     app.include_router(documents.router, prefix=API)
     app.include_router(applications.router, prefix=API)
+    app.include_router(interviews.router, prefix=API)
     _serve_interface(app, config)
     return app
 

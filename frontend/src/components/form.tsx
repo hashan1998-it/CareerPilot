@@ -30,7 +30,7 @@ interface TextFieldProps {
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
-  type?: "text" | "email" | "tel" | "date";
+  type?: "text" | "email" | "tel" | "date" | "datetime-local";
   max?: string;
   inputMode?: "numeric";
   autoComplete?: string;
@@ -201,8 +201,11 @@ export function Confirm({ question, close }: { question: Question | null; close:
 /** For moving on after saving, when the page still counts as changed. */
 export const SAVED = { saved: true };
 
-/** Asks before unsaved changes are lost by leaving the page. */
-export function UnsavedGuard({ dirty }: { dirty: boolean }) {
+/**
+ * Asks before unsaved changes are lost by leaving the page. `closing` is for closing the browser
+ * tab, where nothing can be saved anymore.
+ */
+export function UnsavedGuard({ dirty, closing = dirty }: { dirty: boolean; closing?: boolean }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty &&
@@ -212,11 +215,11 @@ export function UnsavedGuard({ dirty }: { dirty: boolean }) {
 
   // Closing or reloading the browser tab.
   useEffect(() => {
-    if (!dirty) return;
+    if (!closing) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [closing]);
 
   return (
     <Confirm

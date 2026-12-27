@@ -396,6 +396,91 @@ export interface JobApplication {
   steps: ApplyStep[];
 }
 
+export type QuestionKind = "experience" | "technical" | "behavioural" | "company" | "practical";
+export interface InterviewQuestion {
+  question: string;
+  kind: QuestionKind;
+  tip: string;
+}
+
+export interface InterviewPrep {
+  questions: (InterviewQuestion & {
+    why: string;
+    advert_quote: string | null;
+    profile_quote: string | null;
+  })[];
+  /** Each part of the story is a question to the user. */
+  stories: {
+    theme: string;
+    profile_quote: string;
+    situation: string;
+    task: string;
+    action: string;
+    result: string;
+  }[];
+  review: string[];
+  to_ask: string[];
+  removed: number;
+}
+
+export interface InterviewFeedback {
+  summary: string;
+  priorities: string[];
+  answers: {
+    number: number;
+    question: string;
+    /** As it was sent. */
+    answer: string;
+    not_in_profile: string[];
+    rating: "strong" | "good_start" | "needs_work";
+    good: string[];
+    improve: string[];
+    missing: string[];
+    quote: string | null;
+    follow_up: string;
+  }[];
+  removed: number;
+}
+
+export interface InterviewDate {
+  id: number;
+  job_id: number;
+  job_title: string;
+  company: string | null;
+  scheduled_at: string;
+  notes: string;
+}
+
+export interface MockInterview {
+  id: number;
+  created_at: string;
+  items: (InterviewQuestion & { answer: string })[];
+  feedback: InterviewFeedback | null;
+  feedback_at: string | null;
+}
+
+export interface JobInterview {
+  enabled: boolean;
+  interviews: InterviewDate[];
+  prep: Report<InterviewPrep>;
+  /** General questions, which need no Codex. */
+  basic: InterviewQuestion[];
+  /** Newest first. Only the newest can be answered. */
+  mocks: MockInterview[];
+  feedback_task: Task | null;
+}
+
+export interface InterviewOverview {
+  upcoming: InterviewDate[];
+  jobs: {
+    job_id: number;
+    job_title: string;
+    company: string | null;
+    prepared: boolean;
+    mocks: number;
+  }[];
+}
+
 export interface AiStatus {
   enabled: boolean;
   ready: boolean;
@@ -532,6 +617,25 @@ export const completeReminder = (id: number, completed: boolean) =>
   send<Reminder>("PATCH", `/reminders/${id}`, { completed });
 export const removeReminder = (id: number) =>
   request<void>(`/reminders/${id}`, { method: "DELETE" });
+
+export const getJobInterview = (jobId: number, signal: AbortSignal) =>
+  request<JobInterview>(`/jobs/${jobId}/interview`, { signal });
+export const getInterviews = (signal: AbortSignal) =>
+  request<InterviewOverview>("/interviews", { signal });
+export const addInterview = (jobId: number, scheduled_at: string, notes: string) =>
+  send<InterviewDate>("POST", `/jobs/${jobId}/interviews`, { scheduled_at, notes });
+export const removeInterview = (id: number) =>
+  request<void>(`/interviews/${id}`, { method: "DELETE" });
+export const prepareInterview = (jobId: number, fresh: boolean) =>
+  send<Task>("POST", `/jobs/${jobId}/interview-prep`, { fresh });
+export const startMock = (jobId: number) =>
+  send<MockInterview>("POST", `/jobs/${jobId}/mock-interviews`, {});
+export const saveAnswers = (id: number, answers: string[]) =>
+  send<MockInterview>("PATCH", `/mock-interviews/${id}`, { answers });
+export const askFeedback = (id: number) =>
+  send<Task>("POST", `/mock-interviews/${id}/feedback`, {});
+export const removeMock = (id: number) =>
+  request<void>(`/mock-interviews/${id}`, { method: "DELETE" });
 
 export const getTask = (id: number, signal: AbortSignal) =>
   request<Task>(`/tasks/${id}`, { signal });

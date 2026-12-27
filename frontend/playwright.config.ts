@@ -23,6 +23,7 @@ export default defineConfig({
     { name: "reports", testMatch: "reports.spec.ts", dependencies: ["matching", "ai"] },
     { name: "documents", testMatch: "documents.spec.ts", dependencies: ["reports"] },
     { name: "applications", testMatch: "applications.spec.ts", dependencies: ["documents"] },
+    { name: "interviews", testMatch: "interviews.spec.ts", dependencies: ["applications"] },
     { name: "ai", testMatch: "ai.spec.ts", dependencies: ["saved-settings"] },
   ],
   use: { baseURL: `http://127.0.0.1:${port}`, channel: "msedge" },

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from test_ai_tasks import finished, on  # noqa: F401
 
 from careerpilot.ai.codex import MAX_PROMPT_CHARACTERS
-from careerpilot.ai.reports import _quoted, _tokens, without_contacts
+from careerpilot.ai.reports import quoted, tokens, without_contacts
 from careerpilot.models import Company, Job, JobSource, Source
 
 PROFILE = {
@@ -150,7 +150,7 @@ def test_a_report_with_only_invented_quotes_is_refused(ready, ai):
     ],
 )
 def test_quotes(quote, found):
-    assert _quoted(quote, _tokens(ADVERT)) is found
+    assert quoted(quote, tokens(ADVERT)) is found
 
 
 def test_quotes_do_not_run_across_profile_fields(ready, ai):

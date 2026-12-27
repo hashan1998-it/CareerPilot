@@ -9,6 +9,7 @@ import {
   makeReport,
   type Report,
   type RequirementStatus,
+  type Task,
 } from "../../api";
 import { Loaded, Section } from "../../components/page";
 import { isActive, TaskStatus, useTask } from "../../components/TaskStatus";
@@ -77,34 +78,84 @@ interface TabProps {
   children: (report: JobReport | CompanyReport) => ReactNode;
 }
 
-function ReportTab(props: TabProps) {
-  const { jobId, kind, title } = props;
+function ReportTab({ jobId, kind, title, about, children }: TabProps) {
   const load = useCallback((signal: AbortSignal) => getReports(jobId, signal), [jobId]);
   const [state, reload] = useLoad(load);
   return (
     <Section title={title}>
       <Loaded state={state} retry={reload}>
         {(data) => (
-          <Body {...props} report={data[kind]} enabled={data.enabled} reload={reload} />
+          <ReportBody<JobReport | CompanyReport>
+            title={title}
+            about={about}
+            report={data[kind]}
+            enabled={data.enabled}
+            reload={reload}
+            ask={(fresh) => makeReport(jobId, kind, fresh)}
+            actions={["Make the report", "Make a new report"]}
+            changed={
+              kind === "job"
+                ? "The advert, your profile or your preferences have changed since this report."
+                : "This employer's adverts have changed since this report."
+            }
+          >
+            {children}
+          </ReportBody>
         )}
       </Loaded>
     </Section>
   );
 }
 
-function Body({
-  jobId,
-  kind,
+/** Why Codex cannot be asked now, or null. */
+export function cannotAsk(unavailable: string | null, enabled: boolean) {
+  if (unavailable) {
+    return (
+      <p>
+        {unavailable}{" "}
+        {unavailable.includes("profile") && (
+          <Link to="/profile" className={LINK}>
+            Open your profile
+          </Link>
+        )}
+      </p>
+    );
+  }
+  if (enabled) return null;
+  return (
+    <p>
+      Codex is turned off.{" "}
+      <Link to="/settings" className={LINK}>
+        Turn it on in Settings
+      </Link>{" "}
+      to use this.
+    </p>
+  );
+}
+
+/** Asks for something that Codex writes, and shows the newest answer. */
+export function ReportBody<T extends { removed: number }>({
   title,
   about,
-  children,
   report,
   enabled,
   reload,
-}: TabProps & {
-  report: Report<JobReport | CompanyReport>;
+  ask,
+  actions,
+  changed,
+  children,
+}: {
+  title: string;
+  about: string;
+  report: Report<T>;
   enabled: boolean;
   reload: () => void;
+  ask: (fresh: boolean) => Promise<Task>;
+  /** The words on the button for the first time, and for later. */
+  actions: [string, string];
+  /** Says what makes the answer outdated. */
+  changed: string;
+  children: (report: T) => ReactNode;
 }) {
   const [task, setTask] = useTask(report.task, (ended) => {
     toast(ended.status === "completed" ? `${title} is ready.` : `${title} was not made.`);
@@ -117,7 +168,7 @@ function Body({
     setAsking(true);
     try {
       // Without a change, the stored report would only come back again.
-      const next = await makeReport(jobId, kind, !!report.result && !report.outdated);
+      const next = await ask(!!report.result && !report.outdated);
       setTask(next);
       if (!isActive(next)) reload();
     } catch (error) {
@@ -131,30 +182,13 @@ function Body({
     <div className="space-y-6 text-sm">
       <div className="space-y-3">
         <p className="max-w-prose text-muted-foreground">{about}</p>
-        {report.unavailable ? (
-          <p>
-            {report.unavailable}{" "}
-            {report.unavailable.includes("profile") && (
-              <Link to="/profile" className={LINK}>
-                Open your profile
-              </Link>
-            )}
-          </p>
-        ) : !enabled ? (
-          <p>
-            Codex is turned off.{" "}
-            <Link to="/settings" className={LINK}>
-              Turn it on in Settings
-            </Link>{" "}
-            to make this report.
-          </p>
-        ) : (
+        {cannotAsk(report.unavailable, enabled) ?? (
           <Button
             variant={report.result ? "outline" : "default"}
             aria-busy={busy}
             onClick={() => !busy && void start()}
           >
-            {busy ? "Working…" : report.result ? "Make a new report" : "Make the report"}
+            {busy ? "Working…" : actions[report.result ? 1 : 0]}
           </Button>
         )}
         {task && task.status !== "completed" && <TaskStatus task={task} />}
@@ -163,11 +197,7 @@ function Body({
         <div className="space-y-6 border-t pt-6">
           {report.outdated && (
             <Alert role="note">
-              <AlertDescription>
-                {kind === "job"
-                  ? "The advert, your profile or your preferences have changed since this report."
-                  : "This employer's adverts have changed since this report."}
-              </AlertDescription>
+              <AlertDescription>{changed}</AlertDescription>
             </Alert>
           )}
           <p className="max-w-prose text-muted-foreground">
@@ -317,7 +347,7 @@ function CompanyReportView({ report }: { report: CompanyReport }) {
   );
 }
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+export function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <h3 className="mb-3 font-medium">{title}</h3>
@@ -326,7 +356,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Bullets({ items }: { items: string[] }) {
+export function Bullets({ items }: { items: string[] }) {
   if (items.length === 0) return null;
   return (
     <ul className="mt-2 max-w-prose list-disc space-y-1 pl-5 wrap-anywhere">
@@ -337,7 +367,7 @@ function Bullets({ items }: { items: string[] }) {
   );
 }
 
-function Quote({ source, children }: { source: ReactNode; children: string }) {
+export function Quote({ source, children }: { source: ReactNode; children: string }) {
   return (
     <figure className="max-w-prose border-l-2 pl-3 text-muted-foreground">
       <figcaption className="text-xs font-medium [&_a]:underline [&_a]:underline-offset-4">

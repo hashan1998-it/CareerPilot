@@ -1,16 +1,17 @@
 # Project status
-**Current phase: 09, applications, complete (2026-12-27).** Next: Phase 10, interview questions and mock feedback, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 10, interview preparation, complete (2026-12-27).** Next: Phase 11, release checks (security, full browser tests, backups and installation), waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 10 from tasks/BACKLOG.md.
-2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
-3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
+1. Phase 11 from tasks/BACKLOG.md.
+2. Owner, optional: approve the real Codex trial of the interview texts (`python report_live_check.py interview --yes` in `backend`, two requests, invented person).
+3. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
+4. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0007 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
-- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. A job's Apply tab has the checklist and its Tracking tab the status, notes, reminders and history; Saved Jobs and Applications (board and list) show all of them. Interview Prep is a placeholder that says so.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0008 with all 16 specified tables and `mock_interviews`, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
+- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. A job's Apply tab has the checklist and its Tracking tab the status, notes, reminders and history; Saved Jobs and Applications (board and list) show all of them. A job's Interview tab has interview dates, prepared questions and written mock interviews; Interview Prep lists upcoming dates and practised jobs.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
 ## Implementation notes
@@ -63,6 +64,12 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Decision: the board has no dragging. Each card has a status menu, which works with a mouse, keyboard and touch.
 - Reminders are days (09:00 local time) and appear only inside CareerPilot.
 - Two threads could overwrite a current score with the same one; `_store` in `matching/service.py` now skips those.
+- Interviews: `ai/interviews.py` has the two Codex tasks and their checks, `interviews/basic.py` the general questions that need no AI, `api/interviews.py` the rest.
+- Decision: Codex never writes an answer for the user. It asks questions, quotes the profile, and says what an answer lacks. Prepared questions with an invented advert quote and stories without a real profile quote are removed.
+- Decision: a mock interview is five written questions, answered at the user's own pace, with one Codex request for feedback on all of them. Answers are saved while typing and leave the PC only when feedback is asked for. Names and contact details are taken out first.
+- Skills in an answer that the profile does not mention are found by CareerPilot's own word lists, not by Codex.
+- Only the newest mock interview can be changed. Deleting one also deletes the feedback in `ai_tasks`, because it repeats the answers.
+- Adding an interview date to an untracked job starts tracking it as "Interview"; a status the user already set is not changed.
 - `/health` states a `build`, a fingerprint of the Python code. The launcher compares it, so an older copy that is still running is reported instead of reopened. The owner hit this on 2026-12-27.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
@@ -187,6 +194,14 @@ Phase 09, run on 2026-12-27:
 | `python check.py` | All 12 checks passed, including application, component and browser tests |
 
 Gate "Persistent status transitions": a test walks through all twelve statuses, restarts the app and finds every change in the history. The browser test saves an invented job, prepares it, records applying, adds a reminder and moves it on the board by keyboard. Screens were reviewed by eye at 320 and 1280 pixels. The instructions for each kind of source are general; applying on the real sites was not tried.
+
+Phase 10, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 12 checks passed, including interview, component and browser tests |
+
+Gate "Role-specific prep workflow": the browser test plans an interview for an invented job, prepares questions from its advert, answers two questions of a mock interview, leaves and comes back, and gets feedback. Screens were reviewed by eye at 320, 768 and 1280 pixels. All answers came from a stand-in: the quality of real questions and feedback has not been tried.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

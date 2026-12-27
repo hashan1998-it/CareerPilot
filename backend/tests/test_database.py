@@ -6,12 +6,15 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
 from careerpilot import db
 from careerpilot.models import Application, Base, Job, JobSource, Source, StatusHistory
+
+HEAD = ScriptDirectory.from_config(db.alembic_config()).get_current_head()
 
 
 @pytest.fixture
@@ -35,7 +38,7 @@ def test_migrations_match_the_models(engine):
         assert compare_metadata(context, Base.metadata) == []
     assert set(inspect(engine).get_table_names()) - {"alembic_version"} == {
         "ai_tasks", "analyses", "applications", "companies", "discovery_runs", "documents",
-        "interviews", "job_sources", "jobs", "matches", "preferences", "profile",
+        "interviews", "job_sources", "jobs", "matches", "mock_interviews", "preferences", "profile",
         "reminders", "settings", "sources", "status_history",
     }  # fmt: skip
 
@@ -58,7 +61,7 @@ def test_downgrade_and_upgrade_again(engine, config):
         command.downgrade(cfg, "base")
     assert set(inspect(engine).get_table_names()) == {"alembic_version"}
     db.migrate(engine, config)
-    assert db.current_revision(engine) == "0007"
+    assert db.current_revision(engine) == HEAD
 
 
 def test_newer_database_is_refused_and_left_alone(engine, config):
@@ -78,9 +81,9 @@ def next_migration(monkeypatch, tmp_path):
 
         folder = tmp_path / "migrations"
         shutil.copytree(db.MIGRATIONS, folder, ignore=shutil.ignore_patterns("__pycache__"))
-        (folder / "versions" / "0008_synthetic.py").write_text(
+        (folder / "versions" / "9000_synthetic.py").write_text(
             "import sqlalchemy as sa\nfrom alembic import op\n"
-            "revision = '0008'\ndown_revision = '0007'\n"
+            f"revision = '9000'\ndown_revision = '{HEAD}'\n"
             "def upgrade():\n"
             "    with op.batch_alter_table('jobs', recreate='always') as batch:\n"
             "        batch.add_column(sa.Column('synthetic', sa.String()))\n"
@@ -105,14 +108,14 @@ def test_upgrade_backs_up_first_and_keeps_child_rows(engine, config, next_migrat
     seed_job_with_source(engine)
     next_migration()
     db.migrate(engine, config)
-    assert db.current_revision(engine) == "0008"
+    assert db.current_revision(engine) == "9000"
     with Session(engine) as session:
         assert len(session.scalars(select(JobSource)).all()) == 1
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
     (backup,) = config.backup_dir.iterdir()
     with closing(sqlite3.connect(backup)) as copy:
-        assert copy.execute("SELECT version_num FROM alembic_version").fetchone() == ("0007",)
+        assert copy.execute("SELECT version_num FROM alembic_version").fetchone() == (HEAD,)
         assert copy.execute("SELECT title FROM jobs").fetchall() == [("Synthetic Engineer",)]
 
 
@@ -124,7 +127,7 @@ def test_failed_or_damaging_upgrade_is_undone(engine, config, next_migration, ex
     next_migration(extra)
     with pytest.raises(RuntimeError):
         db.migrate(engine, config)
-    assert db.current_revision(engine) == "0007"
+    assert db.current_revision(engine) == HEAD
     assert "synthetic" not in {c["name"] for c in inspect(engine).get_columns("jobs")}
     with Session(engine) as session:
         assert len(session.scalars(select(Job)).all()) == 1
