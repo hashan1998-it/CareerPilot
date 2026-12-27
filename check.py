@@ -37,6 +37,7 @@ def run(name: str) -> bool:
     return ok
 
 
+sys.stdout.reconfigure(errors="replace")  # Failure output can contain any character.
 with ThreadPoolExecutor(4) as pool:
     results = list(pool.map(run, CHECKS))
 sys.exit(0 if all(results) else 1)

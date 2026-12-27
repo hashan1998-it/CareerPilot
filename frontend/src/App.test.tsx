@@ -32,6 +32,11 @@ function open(path: string) {
   render(<App />);
 }
 
+async function chooseTheme(name: string) {
+  await userEvent.click(await screen.findByLabelText("Theme"));
+  await userEvent.click(await screen.findByRole("option", { name }));
+}
+
 beforeEach(() => {
   localStorage.clear();
   fetchMock.mockClear();
@@ -68,7 +73,7 @@ test("dashboard describes source health in words, not only colour", async () => 
   const card = await screen.findByRole("region", { name: "Job sources" });
   const rows = within(card).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual([
-    `oneWorking, ${new Date("2026-12-27T04:00:00Z").toLocaleString()}`,
+    `one${new Date("2026-12-27T04:00:00Z").toLocaleString()}Working`,
     "twoLast run failed",
     "threeNot run yet",
     "fourTurned off",
@@ -113,7 +118,7 @@ test("changing the theme saves it without losing other settings", async () => {
   const saved = { ...settings, theme: "dark" };
   replies["PUT /settings"] = { body: saved };
   open("/settings");
-  await userEvent.selectOptions(await screen.findByLabelText("Theme"), "dark");
+  await chooseTheme("Dark");
   expect(await screen.findByText("Theme saved.")).toBeVisible();
   expect(document.documentElement.dataset.theme).toBe("dark");
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
@@ -123,10 +128,9 @@ test("changing the theme saves it without losing other settings", async () => {
 test("a theme that cannot be saved is undone and explained", async () => {
   replies["PUT /settings"] = "offline";
   open("/settings");
-  const select = await screen.findByLabelText("Theme");
-  await userEvent.selectOptions(select, "dark");
+  await chooseTheme("Dark");
   expect(await screen.findByRole("alert")).toHaveTextContent("The theme was not saved.");
-  expect(select).toHaveValue("system");
+  expect(screen.getByLabelText("Theme")).toHaveTextContent("Match Windows");
   expect(document.documentElement.dataset.theme).toBe("light");
 });
 

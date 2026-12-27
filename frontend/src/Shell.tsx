@@ -8,10 +8,11 @@ import {
   MessagesSquare,
   Settings,
   UserRound,
-  X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
+import { Button } from "./components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./components/ui/sheet";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -37,8 +38,8 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg border-l-4 px-3 py-2 text-sm ${
                   isActive
-                    ? "border-accent bg-hover font-semibold text-accent"
-                    : "border-transparent text-ink hover:bg-hover"
+                    ? "border-primary bg-muted font-semibold text-primary"
+                    : "border-transparent hover:bg-muted"
                 }`
               }
             >
@@ -53,7 +54,8 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Shell() {
-  const drawer = useRef<HTMLDialogElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigated = useRef(false);
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
 
@@ -65,10 +67,10 @@ export function Shell() {
     document.getElementById("page-title")?.focus();
   }, [pathname]);
 
-  // An open modal drawer would leave the page unusable once the sidebar replaces it.
+  // An open modal menu would leave the page unusable once the sidebar replaces it.
   useEffect(() => {
     const wide = window.matchMedia("(min-width: 64rem)");
-    const close = () => drawer.current?.close();
+    const close = () => setMenuOpen(false);
     wide.addEventListener("change", close);
     return () => wide.removeEventListener("change", close);
   }, []);
@@ -77,52 +79,50 @@ export function Shell() {
     <div className="lg:flex">
       <a
         href="#main"
-        className="sr-only rounded-lg bg-accent px-4 py-2 text-on-accent focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-10 focus:px-4 focus:py-2"
+        className="sr-only rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-10 focus:px-4 focus:py-2"
       >
         Skip to content
       </a>
 
-      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-line lg:bg-surface lg:p-4">
+      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:bg-card lg:p-4">
         <p className="mb-6 px-3 text-lg font-semibold">CareerPilot AI</p>
         <Navigation />
       </aside>
 
-      <header className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3 lg:hidden">
-        <button
-          type="button"
-          aria-label="Open menu"
-          aria-haspopup="dialog"
-          onClick={() => drawer.current?.showModal()}
-          className="rounded-lg p-2 hover:bg-hover"
-        >
-          <Menu aria-hidden size={22} />
-        </button>
+      <header className="flex items-center gap-3 border-b bg-card px-4 py-3 lg:hidden">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon-lg" aria-label="Open menu">
+              <Menu aria-hidden />
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            className="overflow-y-auto data-[side=left]:sm:max-w-72"
+            onCloseAutoFocus={(event) => {
+              // After choosing a page, focus belongs on its heading, not back on the button.
+              if (!navigated.current) return;
+              navigated.current = false;
+              event.preventDefault();
+              document.getElementById("page-title")?.focus();
+            }}
+          >
+            <SheetHeader>
+              <SheetTitle>CareerPilot AI</SheetTitle>
+            </SheetHeader>
+            <div className="px-4 pb-4">
+              <Navigation
+                onNavigate={() => {
+                  navigated.current = true;
+                  setMenuOpen(false);
+                }}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
         <p className="font-semibold">CareerPilot AI</p>
       </header>
-
-      <dialog
-        ref={drawer}
-        aria-label="Menu"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) event.currentTarget.close();
-        }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-surface text-ink backdrop:bg-black/50"
-      >
-        <div className="min-h-full p-4">
-          <div className="mb-4 flex items-center justify-between">
-            <p className="px-3 text-lg font-semibold">CareerPilot AI</p>
-            <button
-              type="button"
-              aria-label="Close menu"
-              onClick={() => drawer.current?.close()}
-              className="rounded-lg p-2 hover:bg-hover"
-            >
-              <X aria-hidden size={22} />
-            </button>
-          </div>
-          <Navigation onNavigate={() => drawer.current?.close()} />
-        </div>
-      </dialog>
 
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-8">
         <div className="mx-auto max-w-5xl">

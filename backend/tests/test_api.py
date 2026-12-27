@@ -1,4 +1,5 @@
 import logging
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -111,6 +112,20 @@ def test_every_response_has_security_headers(client):
         headers = client.get(path, headers={"host": host} if host else {}).headers
         assert "default-src 'self'" in headers["content-security-policy"]
         assert headers["x-content-type-options"] == "nosniff"
+
+
+def test_each_page_load_gets_its_own_style_nonce(client):
+    seen = set()
+    for _ in range(2):
+        response = client.get("/")
+        nonce = re.search(r'name="csp-nonce" content="([^"]+)"', response.text)[1]
+        policy = response.headers["content-security-policy"]
+        assert f"'nonce-{nonce}'" in policy
+        assert "unsafe" not in policy
+        assert "script-src" not in policy  # Scripts fall back to default-src 'self'.
+        assert response.headers["cache-control"] == "no-store"
+        seen.add(nonce)
+    assert len(seen) == 2
 
 
 def test_interface_is_served_for_app_routes(client):

@@ -74,7 +74,7 @@ test("the phone menu works by keyboard and returns focus", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
   const open = page.getByRole("button", { name: "Open menu" });
-  const menu = page.getByRole("dialog", { name: "Menu" });
+  const menu = page.getByRole("dialog", { name: "CareerPilot AI" });
   await open.press("Enter");
   await expect(menu).toBeVisible();
   await expectAccessible(page);
@@ -91,7 +91,7 @@ test("the phone menu works by keyboard and returns focus", async ({ page }) => {
 test("the phone menu closes when tapped outside or when the window widens", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  const menu = page.getByRole("dialog", { name: "Menu" });
+  const menu = page.getByRole("dialog", { name: "CareerPilot AI" });
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.mouse.click(345, 400);
   await expect(menu).toBeHidden();

@@ -1,7 +1,16 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { ApiError, getHealth, getSettings, saveSettings, type Settings, type Theme } from "../api";
 import { applyTheme } from "../theme";
-import { Card, Loaded, PageHeader, useToast } from "../ui";
+import { Loaded, PageHeader, Section } from "../components/page";
+import { Label } from "../components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { useLoad } from "../useLoad";
 
 export function SettingsPage() {
@@ -11,25 +20,25 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="space-y-6">
-        <Card title="Appearance">
+        <Section title="Appearance">
           <Loaded state={settings} retry={retrySettings}>
             {(data) => <ThemeSetting initial={data} />}
           </Loaded>
-        </Card>
-        <Card title="App status">
+        </Section>
+        <Section title="App status">
           <Loaded state={health} retry={retryHealth}>
             {(data) => (
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-                <dt className="text-muted">Version</dt>
+                <dt className="text-muted-foreground">Version</dt>
                 <dd>{data.version}</dd>
-                <dt className="text-muted">Local database</dt>
-                <dd className={data.database === "ok" ? "text-good" : "text-bad"}>
+                <dt className="text-muted-foreground">Local database</dt>
+                <dd className={data.database === "ok" ? "text-success" : "text-destructive"}>
                   {data.database === "ok" ? "Ready" : "Cannot be read. Restart CareerPilot."}
                 </dd>
               </dl>
             )}
           </Loaded>
-        </Card>
+        </Section>
       </div>
     </>
   );
@@ -39,7 +48,6 @@ function ThemeSetting({ initial }: { initial: Settings }) {
   const [settings, setSettings] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toast = useToast();
 
   async function change(theme: Theme) {
     const previous = settings;
@@ -62,25 +70,29 @@ function ThemeSetting({ initial }: { initial: Settings }) {
 
   return (
     <>
-      <label htmlFor="theme" className="block text-sm font-medium">
-        Theme
-      </label>
-      <select
-        id="theme"
+      <Label htmlFor="theme">Theme</Label>
+      <Select
         value={settings.theme}
-        aria-busy={saving}
-        aria-describedby={error ? "theme-error" : undefined}
-        onChange={(event) => {
-          if (!saving) void change(event.target.value as Theme);
+        onValueChange={(theme) => {
+          if (!saving) void change(theme as Theme);
         }}
-        className="mt-1 w-full max-w-xs rounded-lg border border-control bg-surface px-3 py-2 text-sm"
       >
-        <option value="system">Match Windows</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
+        <SelectTrigger
+          id="theme"
+          aria-busy={saving}
+          aria-describedby={error ? "theme-error" : undefined}
+          className="mt-2 w-full max-w-xs"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value="system">Match Windows</SelectItem>
+          <SelectItem value="light">Light</SelectItem>
+          <SelectItem value="dark">Dark</SelectItem>
+        </SelectContent>
+      </Select>
       {error && (
-        <p id="theme-error" role="alert" className="mt-2 text-sm text-bad">
+        <p id="theme-error" role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
       )}

@@ -10,7 +10,7 @@ const port = 18766;
 
 export default defineConfig({
   testDir: "e2e",
-  workers: 2,
+  workers: 3,
   timeout: 20_000,
   fullyParallel: true,
   forbidOnly: true,

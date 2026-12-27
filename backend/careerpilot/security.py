@@ -7,11 +7,26 @@ from careerpilot.config import Config
 from careerpilot.errors import error_response
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-RESPONSE_HEADERS = {
-    "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+# The sonner toast library adds this fixed stylesheet itself and cannot use a nonce.
+# Upgrading sonner changes the hash; the browser tests then fail and print the new one.
+# The second hash is empty text: sonner inserts its style tag before filling it.
+SONNER_STYLES = (
+    "'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' "
+    "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"
+)
+
+
+def content_security_policy(nonce: str | None = None) -> str:
+    """Scripts must be our own files. Inline styles need the page's nonce or a known hash."""
+    styles = f"'self' {SONNER_STYLES}" + (f" 'nonce-{nonce}'" if nonce else "")
+    return (
+        f"default-src 'self'; style-src {styles}; img-src 'self' data:; object-src 'none'; "
         "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-    ),
+    )
+
+
+RESPONSE_HEADERS = {
+    "Content-Security-Policy": content_security_policy(),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -49,7 +64,7 @@ class LocalOnlyMiddleware:
             if message["type"] == "http.response.start":
                 response_headers = MutableHeaders(scope=message)
                 for name, value in RESPONSE_HEADERS.items():
-                    response_headers[name] = value
+                    response_headers.setdefault(name, value)
             await send(message)
 
         reason = self._rejection(scope["method"], Headers(scope=scope))

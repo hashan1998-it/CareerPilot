@@ -12,3 +12,4 @@ Add the local backend, database schema and migrations, launcher, configuration, 
 
 ## Phase 02 app shell (2026-12-27)
 Add navigation, the dashboard, Settings with light and dark themes, shared components and browser tests.
+Move the interface to shadcn components.

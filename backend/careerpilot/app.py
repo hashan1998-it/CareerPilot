@@ -1,20 +1,22 @@
 """Application factory."""
 
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from careerpilot.api import dashboard, health, settings
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
 from careerpilot.errors import install_error_handlers
-from careerpilot.security import LocalOnlyMiddleware
+from careerpilot.security import LocalOnlyMiddleware, content_security_policy
 
 API = "/api/v1"
+NONCE_TAG = '<meta name="csp-nonce" content="{}" />'
 NOT_BUILT = "<h1>CareerPilot</h1><p>The interface has not been built. Run setup.cmd first.</p>"
 
 
@@ -58,4 +60,13 @@ def _serve_interface(app: FastAPI, config: Config) -> None:
             raise HTTPException(404, "There is nothing at this address.")
         if not index.is_file():
             return HTMLResponse(NOT_BUILT, 503)
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        # A new code per page load lets our own components add styles, and nothing else.
+        nonce = secrets.token_urlsafe(16)
+        html = index.read_text(encoding="utf-8")
+        return HTMLResponse(
+            html.replace(NONCE_TAG.format(""), NONCE_TAG.format(nonce)),
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": content_security_policy(nonce),
+            },
+        )

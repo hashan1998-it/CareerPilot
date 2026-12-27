@@ -12,7 +12,9 @@ from careerpilot.config import Config
 def config(tmp_path: Path) -> Config:
     static = tmp_path / "dist"
     (static / "assets").mkdir(parents=True)
-    (static / "index.html").write_text("<title>synthetic interface</title>", encoding="utf-8")
+    (static / "index.html").write_text(
+        '<meta name="csp-nonce" content="" /><title>synthetic interface</title>', encoding="utf-8"
+    )
     (static / "assets" / "app.js").write_text("1", encoding="utf-8")
     (tmp_path / "secret.txt").write_text("private", encoding="utf-8")
     return Config(data_dir=tmp_path / "data", static_dir=static)

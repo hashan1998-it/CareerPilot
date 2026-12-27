@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { getDashboard, type SourceHealth } from "../api";
-import { Card, EmptyState, Loaded, PageHeader } from "../ui";
+import { EmptyState, Loaded, PageHeader, Section } from "../components/page";
+import { Badge } from "../components/ui/badge";
 import { useLoad } from "../useLoad";
 
 export function DashboardPage() {
@@ -32,19 +33,19 @@ export function DashboardPage() {
                 value={data.reminders_due}
               />
             </ul>
-            <Card title="Job sources">
+            <Section title="Job sources">
               {data.sources.length === 0 ? (
                 <EmptyState title="No job sources yet">
                   Sources will appear here once job discovery is added.
                 </EmptyState>
               ) : (
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-border">
                   {data.sources.map((source) => (
                     <SourceRow key={source.key} source={source} />
                   ))}
                 </ul>
               )}
-            </Card>
+            </Section>
           </div>
         )}
       </Loaded>
@@ -57,41 +58,41 @@ function Stat(props: { to: string; label: string; note: string; value: number })
     <li>
       <Link
         to={props.to}
-        className="block h-full rounded-lg border border-line bg-surface p-5 hover:border-control"
+        className="block h-full rounded-xl border bg-card p-5 hover:border-input"
       >
         <span className="block text-sm font-medium">{props.label}</span>
         <span className="mt-1 block text-3xl font-semibold">{props.value.toLocaleString()}</span>
-        <span className="mt-1 block text-sm text-muted">{props.note}</span>
+        <span className="mt-1 block text-sm text-muted-foreground">{props.note}</span>
       </Link>
     </li>
   );
 }
 
 function SourceRow({ source }: { source: SourceHealth }) {
-  const [text, colour] = describe(source);
+  const [text, variant] = describe(source);
   return (
     <li className="flex flex-wrap justify-between gap-2 py-3 first:pt-0 last:pb-0">
       <span className="font-medium">{source.key}</span>
-      <span className="text-sm text-muted">
-        <span className={colour}>{text}</span>
-        {source.last_run_at && `, ${new Date(source.last_run_at).toLocaleString()}`}
+      <span className="flex items-center gap-3 text-muted-foreground">
+        {source.last_run_at && new Date(source.last_run_at).toLocaleString()}
+        <Badge variant={variant}>{text}</Badge>
       </span>
     </li>
   );
 }
 
-function describe({ enabled, last_status }: SourceHealth): [string, string] {
-  if (!enabled) return ["Turned off", "text-muted"];
+function describe({ enabled, last_status }: SourceHealth): [string, "secondary" | "outline" | "destructive"] {
+  if (!enabled) return ["Turned off", "outline"];
   switch (last_status) {
     case null:
-      return ["Not run yet", "text-muted"];
+      return ["Not run yet", "outline"];
     case "running":
-      return ["Running", "text-muted"];
+      return ["Running", "secondary"];
     case "succeeded":
-      return ["Working", "text-good"];
+      return ["Working", "secondary"];
     case "failed":
-      return ["Last run failed", "text-bad"];
+      return ["Last run failed", "destructive"];
     case "interrupted":
-      return ["Last run was interrupted", "text-bad"];
+      return ["Last run was interrupted", "destructive"];
   }
 }

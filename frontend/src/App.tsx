@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { BrowserRouter, Link, Route, Routes } from "react-router";
 import { getSettings } from "./api";
+import { EmptyState, PageHeader } from "./components/page";
+import { Toaster } from "./components/ui/sonner";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { Shell } from "./Shell";
 import { applyTheme } from "./theme";
-import { EmptyState, PageHeader, ToastProvider } from "./ui";
 
 /** Pages whose features arrive in later phases. They say so instead of showing sample data. */
 const UPCOMING = [
@@ -29,7 +30,7 @@ export function App() {
   }, []);
 
   return (
-    <ToastProvider>
+    <>
       <BrowserRouter>
         <Routes>
           <Route element={<Shell />}>
@@ -52,7 +53,7 @@ export function App() {
               element={
                 <>
                   <PageHeader title="Page not found" />
-                  <Link to="/" className="text-accent underline">
+                  <Link to="/" className="text-primary underline">
                     Go to the dashboard
                   </Link>
                 </>
@@ -61,6 +62,7 @@ export function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-    </ToastProvider>
+      <Toaster />
+    </>
   );
 }
