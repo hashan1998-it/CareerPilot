@@ -8,6 +8,15 @@ from typing import Any
 from pydantic import Field
 from sqlalchemy.orm import Session
 
+from careerpilot.ai.drafts import (
+    CV_INSTRUCTIONS,
+    LETTER_INSTRUCTIONS,
+    CvDraft,
+    LetterDraft,
+    draft_data,
+    prepare_cv,
+    prepare_letter,
+)
 from careerpilot.ai.output import Output
 from careerpilot.ai.reports import (
     COMPANY_INSTRUCTIONS,
@@ -19,6 +28,7 @@ from careerpilot.ai.reports import (
     company_data,
     job_data,
 )
+from careerpilot.documents.store import Draft
 from careerpilot.models import utcnow
 
 RULES = """\
@@ -42,6 +52,9 @@ class Kind:
     data: Callable[[Session, int | None], dict[str, Any]]  # From the database, by job.
     # Compares the answer with the data and returns what may be kept. Raises AIError.
     check: Callable[[dict[str, Any], Any], dict[str, Any]] = _as_it_is
+    # For documents. Called before the request, because the profile may change while it runs.
+    # What it returns turns the checked answer into a document.
+    prepare: Callable[[Session, int | None], Callable[[dict[str, Any]], Draft]] | None = None
 
     def prompt(self, data: dict[str, Any]) -> str:
         text = json.dumps(data, ensure_ascii=False, indent=1)
@@ -59,6 +72,8 @@ class ConnectionTest(Output):
 KINDS: dict[str, Kind] = {
     "job_report": Kind(1, JOB_INSTRUCTIONS, JobReport, job_data, check_job),
     "company_report": Kind(1, COMPANY_INSTRUCTIONS, CompanyReport, company_data, check_company),
+    "cv_draft": Kind(1, CV_INSTRUCTIONS, CvDraft, draft_data, prepare=prepare_cv),
+    "letter_draft": Kind(1, LETTER_INSTRUCTIONS, LetterDraft, draft_data, prepare=prepare_letter),
     "connection_test": Kind(
         version=1,
         instructions="List the skills that this invented advert asks for.",

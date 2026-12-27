@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useBlocker } from "react-router";
 import { ApiError, type FieldErrors } from "../api";
 import { Alert, AlertDescription } from "./ui/alert";
 import {
@@ -190,6 +191,45 @@ export function Confirm({ question, close }: { question: Question | null; close:
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** For moving on after saving, when the page still counts as changed. */
+export const SAVED = { saved: true };
+
+/** Asks before unsaved changes are lost by leaving the page. */
+export function UnsavedGuard({ dirty }: { dirty: boolean }) {
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      !(nextLocation.state as typeof SAVED | null)?.saved,
+  );
+
+  // Closing or reloading the browser tab.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  return (
+    <Confirm
+      question={
+        blocker.state === "blocked"
+          ? {
+              title: "Leave without saving?",
+              text: "Your unsaved changes will be lost.",
+              confirm: "Leave",
+              cancel: "Stay here",
+              onConfirm: () => blocker.proceed(),
+              onCancel: () => blocker.reset(),
+            }
+          : null
+      }
+      close={() => undefined}
+    />
   );
 }
 

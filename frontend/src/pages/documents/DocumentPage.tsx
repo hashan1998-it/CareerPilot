@@ -1,0 +1,339 @@
+import { ArrowLeft, Download } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { toast } from "sonner";
+import {
+  type CareerDocument,
+  downloadAddress,
+  type FieldErrors,
+  getDocument,
+  getPreview,
+  type Letter,
+  saveDocument,
+} from "../../api";
+import { CvFields, type Form, fromForm, toForm } from "../../components/CvFields";
+import {
+  Choice,
+  Confirm,
+  type Question,
+  SaveBar,
+  SAVED,
+  TextField,
+  UnsavedGuard,
+  useSave,
+} from "../../components/form";
+import { Loaded, PageHeader, Section } from "../../components/page";
+import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
+import { Button } from "../../components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
+import { useLoad } from "../../useLoad";
+import { describe, KINDS } from "./format";
+
+export function DocumentPage() {
+  const { id = "" } = useParams();
+  const load = useCallback((signal: AbortSignal) => getDocument(id, signal), [id]);
+  const [state, retry] = useLoad(load);
+  const document = state.status === "ready" ? state.data : null;
+  return (
+    <>
+      <Button variant="ghost" className="mb-3 -ml-2.5" asChild>
+        <Link to={document ? `/jobs/${document.job_id}?tab=documents` : "/documents"}>
+          <ArrowLeft aria-hidden />
+          {document ? "Back to the job" : "Back to documents"}
+        </Link>
+      </Button>
+      <PageHeader
+        title={document ? `${KINDS[document.kind]} for ${document.job_title}` : "Document"}
+        description={document ? (document.company ?? "Company not stated") : undefined}
+      />
+      <Loaded state={state} retry={retry}>
+        {(data) => <Editor key={data.id} document={data} />}
+      </Loaded>
+    </>
+  );
+}
+
+/** The content as it is being edited. */
+type Draft = { kind: "cv"; form: Form } | { kind: "cover_letter"; form: Letter };
+const toDraft = (document: CareerDocument): Draft =>
+  document.kind === "cv"
+    ? { kind: "cv", form: toForm(document.content) }
+    : { kind: "cover_letter", form: document.content };
+const toContent = (draft: Draft) => (draft.kind === "cv" ? fromForm(draft.form) : draft.form);
+
+function Editor({ document }: { document: CareerDocument }) {
+  const [draft, setDraft] = useState(() => toDraft(document));
+  const [question, setQuestion] = useState<Question | null>(null);
+  const { form: formRef, saving, message, errors, save, clear } = useSave();
+  const navigate = useNavigate();
+  const newest = document.versions[0]!;
+  const isOld = newest.id !== document.id;
+  const dirty = JSON.stringify(toContent(draft)) !== JSON.stringify(toContent(toDraft(document)));
+
+  const store = () =>
+    save(async () => {
+      const saved = await saveDocument(document.id, toContent(draft));
+      toast(`Saved as version ${saved.version}.`);
+      await navigate(`/documents/${saved.id}`, { replace: true, state: SAVED });
+    });
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <Choice
+          label="Version"
+          options={Object.fromEntries(
+            // The leading space keeps the order: number-like keys would be sorted.
+            document.versions.map((version) => [` ${version.id}`, describe(version)]),
+          )}
+          value={` ${document.id}`}
+          onChange={(id) => void navigate(`/documents/${id.trim()}`, { replace: true })}
+        />
+        <div className="flex flex-wrap gap-3">
+          {(["pdf", "docx"] as const).map((format) => (
+            <Button key={format} variant="outline" asChild>
+              <a href={downloadAddress(document.id, format)} download>
+                <Download aria-hidden />
+                {format === "pdf" ? "Download PDF" : "Download Word"}
+              </a>
+            </Button>
+          ))}
+        </div>
+      </div>
+      {dirty && (
+        <p className="text-sm text-muted-foreground">
+          Downloads and the preview do not contain your unsaved changes.
+        </p>
+      )}
+      {isOld && (
+        <Alert role="note">
+          <AlertDescription>
+            <p>This is an older version. The newest is version {newest.version}.</p>
+            {!dirty && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                aria-busy={saving}
+                onClick={() => void store()}
+              >
+                Use this version again
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      <Notes notes={document.notes} />
+      {document.changes && <Changes changes={document.changes} />}
+
+      <Tabs defaultValue="edit">
+        <TabsList>
+          <TabsTrigger value="edit">Edit</TabsTrigger>
+          <TabsTrigger value="preview">Preview</TabsTrigger>
+        </TabsList>
+        {/* It stays on the page so that looking at the preview does not lose changes. */}
+        <TabsContent value="edit" forceMount className="mt-4 data-[state=inactive]:hidden">
+          <form
+            ref={formRef}
+            aria-label={KINDS[document.kind]}
+            noValidate
+            className="space-y-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void store();
+            }}
+          >
+            {draft.kind === "cv" ? (
+              <CvFields
+                form={draft.form}
+                set={(key, value) =>
+                  setDraft((now) =>
+                    now.kind === "cv" ? { ...now, form: { ...now.form, [key]: value } } : now,
+                  )
+                }
+                errors={errors}
+                prefix="content"
+                onRemove={clear}
+              />
+            ) : (
+              <LetterFields
+                form={draft.form}
+                errors={errors}
+                onChange={(form) => setDraft({ kind: "cover_letter", form })}
+              />
+            )}
+            <SaveBar
+              label={`Save as version ${newest.version + 1}`}
+              saving={saving}
+              dirty={dirty}
+              message={message}
+              onDiscard={() =>
+                setQuestion({
+                  title: "Discard your changes?",
+                  text: "The form will go back to the saved version.",
+                  confirm: "Discard",
+                  cancel: "Keep editing",
+                  onConfirm: () => {
+                    setDraft(toDraft(document));
+                    clear();
+                  },
+                })
+              }
+            >
+              Changes here do not change your profile.
+            </SaveBar>
+          </form>
+        </TabsContent>
+        <TabsContent value="preview" className="mt-4">
+          <Preview id={document.id} />
+        </TabsContent>
+      </Tabs>
+      <Confirm question={question} close={() => setQuestion(null)} />
+      <UnsavedGuard dirty={dirty} />
+    </div>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        The fact check found nothing that differs from your profile. It compares numbers, skills,
+        titles and dates, not the meaning of each sentence, so read it before you send it.
+      </p>
+    );
+  }
+  return (
+    <Alert role="note">
+      <AlertTitle>Check before you send it</AlertTitle>
+      <AlertDescription>
+        <ul className="list-disc space-y-1 pl-5 wrap-anywhere">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+        <p className="mt-2">
+          Remove what is not true. If something is true, add it to{" "}
+          <Link to="/profile">your profile</Link>.
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function Changes({ changes }: { changes: NonNullable<CareerDocument["changes"]> }) {
+  const { reworded, refused } = changes;
+  return (
+    <Section title="What Codex reworded">
+      <div className="space-y-4 text-sm">
+        <p className="max-w-prose text-muted-foreground">
+          {reworded.length === 0
+            ? "It only changed the order."
+            : "Check that each new text still says what you did."}
+          {refused > 0 &&
+            ` Your own words were kept in ${refused} ${refused === 1 ? "place" : "places"}, because the new text added or left out a fact.`}
+        </p>
+        {reworded.length > 0 && (
+          <ul className="space-y-4">
+            {reworded.map((change, index) => (
+              <li key={index} className="space-y-1 wrap-anywhere">
+                <p className="font-medium">{change.place}</p>
+                <p className="max-w-prose text-muted-foreground">
+                  <span className="font-medium">Before: </span>
+                  {change.before || "(empty)"}
+                </p>
+                <p className="max-w-prose whitespace-pre-line">
+                  <span className="font-medium">Now: </span>
+                  {change.after}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function LetterFields({
+  form,
+  errors,
+  onChange,
+}: {
+  form: Letter;
+  errors: FieldErrors;
+  onChange: (form: Letter) => void;
+}) {
+  const field = (key: Exclude<keyof Letter, "email">, label: string) => (
+    <TextField
+      label={label}
+      required={key === "full_name"}
+      value={form[key]}
+      error={errors[`content.${key}`]}
+      onChange={(value) => onChange({ ...form, [key]: value })}
+    />
+  );
+  return (
+    <>
+      <Section title="Letter">
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field("recipient", "To")}
+            {field("date", "Date")}
+          </div>
+          {field("subject", "Subject")}
+          {field("greeting", "Greeting")}
+          <TextField
+            label="Text"
+            hint="Leave an empty line between paragraphs."
+            multiline
+            value={form.body}
+            error={errors["content.body"]}
+            onChange={(body) => onChange({ ...form, body })}
+          />
+          {field("closing", "Closing")}
+        </div>
+      </Section>
+      <Section title="Your contact details">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("full_name", "Full name")}
+          <TextField
+            label="Email"
+            type="email"
+            value={form.email ?? ""}
+            error={errors["content.email"]}
+            onChange={(value) => onChange({ ...form, email: value || null })}
+          />
+          {field("phone", "Phone")}
+          {field("location", "Location")}
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function Preview({ id }: { id: number }) {
+  const load = useCallback((signal: AbortSignal) => getPreview(id, signal), [id]);
+  const [state, retry] = useLoad(load);
+  return (
+    <Loaded state={state} retry={retry}>
+      {({ total, pages }) => (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {total === 1 ? "1 page" : `${total} pages`}, as in the PDF. The Word file has the same
+            text and may break pages elsewhere.
+            {pages.length < total && ` Only the first ${pages.length} are shown.`}
+          </p>
+          {pages.map((page, index) => (
+            <img
+              key={index}
+              src={page}
+              alt={`Page ${index + 1} of ${total}. Its text is in the Edit tab.`}
+              className="w-full max-w-3xl rounded-lg border bg-white"
+            />
+          ))}
+        </div>
+      )}
+    </Loaded>
+  );
+}

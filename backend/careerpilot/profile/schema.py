@@ -46,6 +46,7 @@ Line = Annotated[str, _text(200)]
 RequiredLine = Annotated[str, _text(200, 1)]
 Item = Annotated[str, _text(100, 1)]
 Block = Annotated[str, _text(10_000)]
+Email = Annotated[str, _text(200), AfterValidator(_email)]
 PartialDate = Annotated[str, _text(200), AfterValidator(_partial_date)]
 Items = Annotated[list[Item], Field(max_length=200), AfterValidator(_unique)]
 
@@ -90,7 +91,7 @@ class Education(Period):
 
 class ProfileData(Strict):
     full_name: RequiredLine
-    email: Annotated[str, _text(200), AfterValidator(_email)] | None = None
+    email: Email | None = None
     phone: Line = ""
     location: Line = ""
     links: Annotated[

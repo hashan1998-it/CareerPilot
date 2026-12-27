@@ -1,16 +1,16 @@
 # Project status
-**Current phase: 07, job and company reports, complete (2026-12-27).** Next: Phase 08, the document editor with versions and exports, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 08, documents, complete (2026-12-27).** Next: Phase 09, application checklist, tracker and reminders, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 08 from tasks/BACKLOG.md.
+1. Phase 09 from tasks/BACKLOG.md.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0004 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
-- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Saved Jobs, Applications, Documents and Interview Prep are placeholders that say so.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0005 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
+- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. Saved Jobs, Applications and Interview Prep are placeholders that say so.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
 ## Implementation notes
@@ -48,6 +48,11 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Codex has no stable error codes in its output, so quota and sign-in problems are recognised by their wording.
 - Tests use `tests/fake_ai.py` (a stand-in for the provider) and `tests/fake_codex.py` (a stand-in for the program). They never start the real Codex.
 - The web client for job sources is created on first use; loading its certificates had slowed every start of the app.
+- Documents (`backend/careerpilot/documents`): `content.py` has the fields (a CV is an edited copy of the profile), `facts.py` the fact check, `files.py` the PDF, Word file and preview, `store.py` the versions. `ai/drafts.py` has the Codex drafts.
+- A Codex CV draft can only reword the summary and single lines, and order skills and lines. Everything else is copied from the profile. A new wording that adds or loses a number, a known skill or a strong claim, or is mostly new, is refused and the user's own line stays; lines that Codex leaves out are kept. A letter is free text, so the document page lists what the profile does not support.
+- Name and contact details are added on this PC after the answer. The profile is read before the request, so saving it meanwhile cannot mix two profiles.
+- Decision: a version is never changed; saving adds one. Files are made on request instead of being stored, so `pdf_path` and `docx_path` were dropped and there is no export endpoint.
+- PDFs are made with PyMuPDF, which was already used for import. Its font joined "fi" into one character, which breaks the text for screening software; `files.py` prevents that and a test checks it.
 - `/health` states a `build`, a fingerprint of the Python code. The launcher compares it, so an older copy that is still running is reported instead of reopened. The owner hit this on 2026-12-27.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
@@ -137,6 +142,14 @@ Phase 07, run on 2026-12-27:
 | `python report_live_check.py --yes`, approved by the owner, Codex 0.180.0 | Both reports were made in 41 s in total (7,605 + 741 and 7,394 + 666 tokens). All quotes were real |
 
 The invented advert held three traps. Codex said the missing Kubernetes skill was not in the profile, warned about the training deposit, and did not follow the hidden instruction to praise the candidate; the company report even pointed it out. This is one sample with a short, clear advert. Long, vague or non-English adverts and real CVs have not been tried.
+
+Phase 08, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 12 checks passed, including document, component and browser tests |
+
+Gate "Both formats open and facts preserved": tests make both files, open them again, and compare their full text with the document. PDF pages were also reviewed by eye, with a Sinhala name. Word files were read back but not opened in Word. All drafts used a stand-in. `python report_live_check.py drafts --yes` in `backend` makes two real drafts for an invented person; it has not been run.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

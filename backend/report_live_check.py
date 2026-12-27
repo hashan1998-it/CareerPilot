@@ -1,7 +1,8 @@
 """Developer tool: python report_live_check.py makes two small REAL Codex requests.
 
-It makes a job report and a company report in a temporary database. The person, the employer and
-the adverts are invented. It uses the ChatGPT plan's quota, so it is never an automatic check.
+It makes a job report and a company report, or with "drafts" a CV and a cover letter, in a
+temporary database. The person, the employer and the adverts are invented. It uses the ChatGPT
+plan's quota, so it is never an automatic check.
 """
 
 import json
@@ -18,7 +19,9 @@ from careerpilot.ai.kinds import KINDS
 from careerpilot.ai.provider import AIError, strict_schema
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
+from careerpilot.documents.facts import review
 from careerpilot.models import Company, Job, JobSource, Preferences, Profile, Source
+from careerpilot.profile.schema import ProfileData
 
 ADVERT = """\
 Example Harbour Software builds booking systems for ferry operators. We are a team of 35 people \
@@ -52,7 +55,8 @@ PERSON = {
             "company": "Example Hotels",
             "start": "2022-06",
             "current": True,
-            "description": "Build booking APIs with Python and FastAPI. Tune PostgreSQL queries.",
+            "description": "Build booking APIs with Python and FastAPI for 40 hotels\n"
+            "Tune PostgreSQL queries\nWrite tests and review code",
         }
     ],
     "education": [{"qualification": "BSc in Information Technology", "end": "2022"}],
@@ -61,6 +65,7 @@ PERSON = {
 if "--yes" not in sys.argv:
     sys.exit("This uses your Codex quota. Add --yes to go ahead.")
 
+NAMES = ["cv_draft", "letter_draft"] if "drafts" in sys.argv else ["job_report", "company_report"]
 config = Config(data_dir=Path(tempfile.mkdtemp(prefix="report-check-")))
 engine = make_engine(config.db_path)
 migrate(engine, config)
@@ -78,7 +83,8 @@ with Session(engine) as session:
         session.add(JobSource(job_id=job.id, source_id=source.id, content_hash=title))
     session.commit()
     job_id = session.scalars(select(Job.id).order_by(Job.id)).first()
-    data = {name: KINDS[name].data(session, job_id) for name in ("job_report", "company_report")}
+    data = {name: KINDS[name].data(session, job_id) for name in NAMES}
+    finish = {name: prepare(session, job_id) for name in NAMES if (prepare := KINDS[name].prepare)}
 engine.dispose()
 
 provider = CodexProvider(config.ai_dir)
@@ -95,4 +101,16 @@ for name, facts in data.items():
         continue
     print("tokens", answer.input_tokens, answer.output_tokens)
     print(json.dumps(report, indent=1, ensure_ascii=False))
+    if name in finish:
+        try:
+            draft = finish[name](report)
+        except AIError as exc:
+            failed = True
+            print("FAILED", exc)
+            continue
+        print("--- document")
+        print(draft.content.model_dump_json(indent=1))
+        print(json.dumps(draft.changes, indent=1, ensure_ascii=False))
+        context = ["Backend Engineer", "Example Harbour Software"]
+        print("notes", review(draft.content, ProfileData.model_validate(PERSON), context))
 sys.exit(failed)

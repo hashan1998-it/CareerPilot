@@ -22,6 +22,7 @@ RUN_STATUSES = ("running", "succeeded", "failed", "interrupted")
 TASK_STATUSES = ("queued", "running", "failed", "cancelled", "completed")
 ANALYSIS_KINDS = ("job", "company")
 DOCUMENT_KINDS = ("cv", "cover_letter")
+DOCUMENT_ORIGINS = ("profile", "codex", "edited")
 APPLICATION_STATUSES = (
     "saved", "preparing", "applied", "screening", "assessment", "interview",
     "offer", "accepted", "rejected", "withdrawn", "expired", "no_response",
@@ -208,18 +209,23 @@ class StatusHistory(Base):
 
 
 class Document(Base):
+    """One version. Versions are never changed; saving an edit adds a new one."""
+
     __tablename__ = "documents"
     __table_args__ = (
         UniqueConstraint("job_id", "kind", "version"),
         one_of("kind", DOCUMENT_KINDS),
+        one_of("origin", DOCUMENT_ORIGINS),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
     kind: Mapped[str]
     version: Mapped[int] = mapped_column(default=1)
     content_json: Mapped[dict[str, Any]]
-    pdf_path: Mapped[str | None]
-    docx_path: Mapped[str | None]
+    origin: Mapped[str]
+    # For a draft by Codex: what it reworded, so that the user can compare.
+    changes_json: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Interview(Base):

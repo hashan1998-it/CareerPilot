@@ -6,6 +6,7 @@ it cannot prove that a conclusion drawn from a real quote is right.
 """
 
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from sqlalchemy import select
@@ -66,22 +67,38 @@ def _advert(job: Job, limit: int) -> dict[str, Any]:
     }
 
 
-def job_data(session: Session, job_id: int | None) -> dict[str, Any]:
-    job = _job(session, job_id)
-    if not job.description:
-        raise AppError(409, "no_text", "This job has no description to examine.")
+def saved_profile(session: Session) -> tuple[int, ProfileData]:
     row = session.scalar(select(Profile).order_by(Profile.id).limit(1))
     if row is None or row.version == 0:
         raise AppError(409, "no_profile", "Save your profile first.")
+    return row.id, ProfileData.model_validate(row.verified_json)
+
+
+def advert_data(session: Session, job_id: int | None) -> dict[str, Any]:
+    job = _job(session, job_id)
+    if not job.description:
+        raise AppError(409, "no_text", "This job has no description to examine.")
     company = session.get(Company, job.company_id) if job.company_id else None
-    profile = ProfileData.model_validate(row.verified_json)
-    wishes = load_preferences(session, row.id)
+    return _advert(job, MAX_ADVERT) | {"company": company and company.name}
+
+
+def cleaner(profile: ProfileData) -> Callable[[str], str]:
+    """Removes what identifies the user from a piece of the profile."""
 
     def clean(text: str) -> str:
         text = LINK.sub("[link]", text)
         if re.search(r"[\d,]", profile.location):  # An address, not just the name of a city.
             text = re.sub(re.escape(profile.location), "[address]", text, flags=re.I)
         return without_contacts(text, profile.full_name)[:MAX_PROFILE_TEXT]
+
+    return clean
+
+
+def job_data(session: Session, job_id: int | None) -> dict[str, Any]:
+    advert = advert_data(session, job_id)
+    profile_id, profile = saved_profile(session)
+    wishes = load_preferences(session, profile_id)
+    clean = cleaner(profile)
 
     # Name, email, phone, address and links are left out on purpose.
     candidate = {
@@ -113,10 +130,7 @@ def job_data(session: Session, job_id: int | None) -> dict[str, Any]:
         "willing_to_relocate": wishes.eligibility.willing_to_relocate,
         "wanted_job_titles": wishes.roles,
     }
-    return {
-        "advert": _advert(job, MAX_ADVERT) | {"company": company and company.name},
-        "candidate": candidate,
-    }
+    return {"advert": advert, "candidate": candidate}
 
 
 def company_data(session: Session, job_id: int | None) -> dict[str, Any]:

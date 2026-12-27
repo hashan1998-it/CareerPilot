@@ -1,7 +1,7 @@
 # CareerPilot AI
 Personal, local-first job search assistant for one user, with Sri Lanka as the first market. It runs only on this computer.
 
-**Status:** the foundation, app shell, CV import, profile, job discovery, match scores, the Codex connection and job and company reports (Phases 01 to 07) are built. Documents and tracking are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Status:** the foundation, app shell, CV import, profile, job discovery, match scores, the Codex connection, job and company reports, and CVs and cover letters (Phases 01 to 08) are built. Application tracking and interview practice are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Install and start (Windows)
 You need [uv](https://docs.astral.sh/uv/) and Node.js 22.12 or newer (24 or 26 also work).
@@ -36,4 +36,4 @@ The app always binds to `127.0.0.1`; this cannot be changed.
 - For live reload, set `CAREERPILOT_DEV_ORIGINS=http://127.0.0.1:5173`, run `start.cmd --no-browser`, then run `npm run dev` in `frontend`.
 - After changing `backend/careerpilot/models.py`, run `.venv\Scripts\python make_migration.py "message" 0002` in `backend` (use the next number) and review the generated file.
 
-Specifications are in `docs/` and the backlog is in `tasks/`. Claude Code is the development agent. The Codex CLI is the only planned runtime AI provider; nothing uses it yet.
+Specifications are in `docs/` and the backlog is in `tasks/`. Claude Code is the development agent. The Codex CLI is the only AI provider of the app. It is off until you turn it on in Settings.

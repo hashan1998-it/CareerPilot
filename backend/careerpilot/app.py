@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from careerpilot.ai.codex import CodexProvider
 from careerpilot.ai.provider import Provider
 from careerpilot.ai.service import AIService
-from careerpilot.api import ai, dashboard, health, jobs, profile, settings, sources
+from careerpilot.api import ai, dashboard, documents, health, jobs, profile, settings, sources
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
 from careerpilot.discovery.service import DiscoveryService
@@ -67,6 +67,7 @@ def create_app(config: Config, provider: Provider | None = None) -> FastAPI:
     app.include_router(jobs.router, prefix=API)
     app.include_router(sources.router, prefix=API)
     app.include_router(ai.router, prefix=API)
+    app.include_router(documents.router, prefix=API)
     _serve_interface(app, config)
     return app
 

@@ -21,3 +21,6 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Updating the Codex CLI turns AI features off until the new version has been checked.
 - Company reports only repeat what the employer says in its own adverts. There is no independent research.
 - A quote check catches invented evidence, not a wrong conclusion from a real quote.
+- The fact check of documents compares numbers, known skills, strong claims, titles, employers and dates. It cannot tell whether a sentence is true, and it can warn about harmless words.
+- Word files were checked by reading them back, not in Word itself, which is not installed on the development PC.
+- Documents cannot be deleted yet, and PDF headings and dates are in English.

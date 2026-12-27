@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
-import { useBlocker } from "react-router";
+import { useState } from "react";
 import { getPreferences, getProfile } from "../api";
-import { Confirm } from "../components/form";
+import { UnsavedGuard } from "../components/form";
 import { Loaded, PageHeader } from "../components/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useLoad } from "../useLoad";
@@ -14,19 +13,6 @@ export function ProfilePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [preferencesDirty, setPreferencesDirty] = useState(false);
   const dirty = profileDirty || preferencesDirty;
-
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
-  );
-
-  // Closing or reloading the browser tab.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   return (
     <>
@@ -51,21 +37,7 @@ export function ProfilePage() {
           </Loaded>
         </TabsContent>
       </Tabs>
-      <Confirm
-        question={
-          blocker.state === "blocked"
-            ? {
-                title: "Leave without saving?",
-                text: "Your unsaved changes will be lost.",
-                confirm: "Leave",
-                cancel: "Stay here",
-                onConfirm: () => blocker.proceed(),
-                onCancel: () => blocker.reset(),
-              }
-            : null
-        }
-        close={() => undefined}
-      />
+      <UnsavedGuard dirty={dirty} />
     </>
   );
 }

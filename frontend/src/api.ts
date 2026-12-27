@@ -238,6 +238,65 @@ export interface Reports {
   company: Report<CompanyReport>;
 }
 
+export type DocumentKind = "cv" | "cover_letter";
+
+export interface Version {
+  id: number;
+  version: number;
+  origin: "profile" | "codex" | "edited";
+  created_at: string;
+}
+
+/** The newest version of a document. */
+export interface DocumentRow extends Version {
+  kind: DocumentKind;
+  job_id: number;
+  job_title: string;
+  company: string | null;
+}
+
+export interface Letter {
+  full_name: string;
+  email: string | null;
+  phone: string;
+  location: string;
+  date: string;
+  recipient: string;
+  subject: string;
+  greeting: string;
+  body: string;
+  closing: string;
+}
+
+interface DocumentBase extends DocumentRow {
+  /** For a CV draft by Codex: what it reworded, and how much was not used. */
+  changes: {
+    reworded: { place: string; before: string; after: string }[];
+    refused: number;
+  } | null;
+  /** What the fact check found. */
+  notes: string[];
+  versions: Version[];
+}
+export type CareerDocument =
+  | (DocumentBase & { kind: "cv"; content: Profile })
+  | (DocumentBase & { kind: "cover_letter"; content: Letter });
+
+export interface JobDocument {
+  latest: Version | null;
+  task: Task | null;
+}
+
+export interface JobDocuments {
+  enabled: boolean;
+  /** Why no document can be started. */
+  unavailable: string | null;
+  /** Why Codex cannot write a draft. */
+  draft_unavailable: string | null;
+  cv: JobDocument;
+  cover_letter: JobDocument;
+}
+
 export interface AiStatus {
   enabled: boolean;
   ready: boolean;
@@ -336,6 +395,24 @@ export const getReports = (jobId: number, signal: AbortSignal) =>
   request<Reports>(`/jobs/${jobId}/analyses`, { signal });
 export const makeReport = (jobId: number, kind: "job" | "company", fresh: boolean) =>
   send<Task>("POST", `/jobs/${jobId}/analyses`, { kind, fresh });
+export const getDocuments = (signal: AbortSignal) =>
+  request<DocumentRow[]>("/documents", { signal });
+export const getJobDocuments = (jobId: number, signal: AbortSignal) =>
+  request<JobDocuments>(`/jobs/${jobId}/documents`, { signal });
+export const startDocument = (jobId: number, kind: DocumentKind) =>
+  send<CareerDocument>("POST", `/jobs/${jobId}/documents`, { kind });
+export const draftDocument = (jobId: number, kind: DocumentKind) =>
+  send<Task>("POST", `/jobs/${jobId}/documents/draft`, { kind });
+export const getDocument = (id: string, signal: AbortSignal) =>
+  request<CareerDocument>(`/documents/${encodeURIComponent(id)}`, { signal });
+/** Saves as the newest version. */
+export const saveDocument = (id: number, content: Profile | Letter) =>
+  send<CareerDocument>("PATCH", `/documents/${id}`, { content });
+export const getPreview = (id: number, signal: AbortSignal) =>
+  request<{ total: number; pages: string[] }>(`/documents/${id}/preview`, { signal });
+export const downloadAddress = (id: number, format: "pdf" | "docx") =>
+  `/api/v1/documents/${id}/download?format=${format}`;
+
 export const getTask = (id: number, signal: AbortSignal) =>
   request<Task>(`/tasks/${id}`, { signal });
 export const cancelTask = (id: number) => send<Task>("POST", `/tasks/${id}/cancel`, {});

@@ -21,7 +21,7 @@ MIN_LETTERS = 40  # Fewer than this on all pages means there is no real text lay
 BULLET = "• "
 
 # MuPDF is not thread-safe, and requests run in a thread pool.
-_pdf_lock = threading.Lock()
+pdf_lock = threading.Lock()
 pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
 
@@ -59,7 +59,7 @@ def _letters(text: str) -> int:
 
 
 def _from_pdf(data: bytes) -> Extracted:
-    with _pdf_lock:
+    with pdf_lock:
         try:
             document = pymupdf.open(stream=data, filetype="pdf")
         except Exception as exc:

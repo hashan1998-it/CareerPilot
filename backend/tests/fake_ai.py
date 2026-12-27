@@ -52,9 +52,34 @@ COMPANY_REPORT = {
     "questions": ["How large is the team?"],
 }  # fmt: skip
 
+CV_DRAFT = {
+    "summary": "Developer who builds booking APIs with Python.",
+    "skills": ["SQL", "Juggling", "Python"],
+    "experience": [
+        {
+            "job": 1,
+            "points": [
+                {"line": 2, "text": "Tuned SQL queries for 40 hotels"},
+                {"line": 1, "text": "Built award-winning booking APIs with Kubernetes"},
+            ],
+        }
+    ],
+}
+LETTER_DRAFT = {
+    "paragraphs": [
+        "I am applying for this position. I build booking APIs with Python.",
+        "[why this company interests you]",
+        "I have ten years of Kubernetes experience.",
+    ]
+}
+
 
 def usual_answer(schema):
     fields = schema["properties"]
+    if "paragraphs" in fields:
+        return LETTER_DRAFT
+    if "experience" in fields:
+        return CV_DRAFT
     if "requirements" in fields:
         return JOB_REPORT
     return COMPANY_REPORT if "facts" in fields else {"skills": ["Python", "SQL"]}

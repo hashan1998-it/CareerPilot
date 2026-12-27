@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SCRIPTS = ROOT / "backend/.venv/Scripts"
 NPM = shutil.which("npm") or "npm"
+DOCUMENT_TESTS = ["tests/test_documents.py"]
 AI_TESTS = ["tests/test_ai_tasks.py", "tests/test_codex.py", "tests/test_reports.py"]
 JOB_TESTS = ["tests/test_discovery.py", "tests/test_matching.py", "tests/test_match_service.py"]
 LAUNCHER_TESTS = ["tests/test_launcher.py"]
@@ -21,10 +22,11 @@ CHECKS = {
     # Every test file that is not named above runs here, so a new one is never forgotten.
     "backend tests": (
         "backend",
-        [*PYTEST, *(f"--ignore={name}" for name in AI_TESTS + JOB_TESTS + LAUNCHER_TESTS)],
+        [*PYTEST, *(f"--ignore={name}" for name in AI_TESTS + JOB_TESTS + DOCUMENT_TESTS + LAUNCHER_TESTS)],
     ),
     "job tests": ("backend", [*PYTEST, *JOB_TESTS]),
     "AI tests": ("backend", [*PYTEST, *AI_TESTS]),
+    "document tests": ("backend", [*PYTEST, *DOCUMENT_TESTS]),
     "launcher tests": ("backend", [*PYTEST, *LAUNCHER_TESTS]),
     "frontend lint": ("frontend", [NPM, "run", "-s", "lint"]),
     "frontend types": ("frontend", [NPM, "run", "-s", "typecheck"]),

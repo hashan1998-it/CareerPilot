@@ -25,6 +25,7 @@ from careerpilot.ai.provider import (
 )
 from careerpilot.api.settings import read_settings
 from careerpilot.db import begin_write
+from careerpilot.documents.store import Draft, add_version
 from careerpilot.errors import AppError
 from careerpilot.models import AITask, utcnow
 
@@ -183,12 +184,14 @@ class AIService:
                 data = kind.data(session, task.job_id)
                 # The profile or the advert may have changed while the task was waiting.
                 key = self._key(task.kind, data)
+                to_draft = kind.prepare(session, task.job_id) if kind.prepare else None
             answer = self.provider.ask(kind.prompt(data), strict_schema(kind.output), cancel)
             try:
                 parsed = kind.output.model_validate_json(answer.text)
             except ValidationError as exc:
                 raise AIError("malformed") from exc
             result = kind.check(data, parsed)
+            draft = to_draft(result) if to_draft else None
         except Cancelled:
             if self._stop.is_set():
                 self._fail(task_id, "interrupted")
@@ -203,6 +206,7 @@ class AIService:
         else:
             self._finish(
                 task_id,
+                draft=draft,
                 status="completed",
                 input_hash=key,
                 result_json=result,
@@ -222,13 +226,16 @@ class AIService:
                 )
                 session.commit()
 
-    def _finish(self, task_id: int, **values: object) -> None:
+    def _finish(self, task_id: int, draft: Draft | None = None, **values: object) -> None:
         with Session(self.engine) as session:
+            begin_write(session)
             session.execute(
                 update(AITask)
                 .where(AITask.id == task_id, AITask.status == "running")
                 .values(ended_at=utcnow(), **values)
             )
+            if draft:  # Together with the task, so that "completed" always means it is there.
+                add_version(session, draft)
             session.commit()
 
     def _key(self, kind: str, data: dict[str, object]) -> str:

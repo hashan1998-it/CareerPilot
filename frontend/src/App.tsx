@@ -5,6 +5,8 @@ import { getSettings } from "./api";
 import { EmptyState, PageHeader } from "./components/page";
 import { Toaster } from "./components/ui/sonner";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DocumentPage } from "./pages/documents/DocumentPage";
+import { DocumentsPage } from "./pages/documents/DocumentsPage";
 import { AddJobPage } from "./pages/jobs/AddJobPage";
 import { JobPage } from "./pages/jobs/JobPage";
 import { JobsPage } from "./pages/jobs/JobsPage";
@@ -17,7 +19,6 @@ import { applyTheme } from "./theme";
 const UPCOMING = [
   ["/saved", "Saved Jobs", "Jobs you save will be listed here."],
   ["/applications", "Applications", "You will track each application and its history here."],
-  ["/documents", "Documents", "Your tailored CVs and cover letters will be kept here."],
   ["/interviews", "Interview Prep", "You will practise questions for each role here."],
 ] as const;
 
@@ -28,6 +29,8 @@ const ROUTES = createRoutesFromElements(
     <Route path="/jobs" element={<JobsPage />} />
     <Route path="/jobs/new" element={<AddJobPage />} />
     <Route path="/jobs/:id" element={<JobPage />} />
+    <Route path="/documents" element={<DocumentsPage />} />
+    <Route path="/documents/:id" element={<DocumentPage />} />
     <Route path="/profile" element={<ProfilePage />} />
     {UPCOMING.map(([path, title, text]) => (
       <Route

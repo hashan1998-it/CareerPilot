@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
+import { DocumentsTab } from "./DocumentsTab";
 import { MatchSection } from "./MatchSection";
 import { CompanyReportTab, JobReportTab } from "./Reports";
 import { date, isOld, MODES, place, salary } from "./format";
@@ -20,7 +21,7 @@ export function JobPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const wanted = params.get("tab") ?? "";
-  const tab = ["report", "company"].includes(wanted) ? wanted : "overview";
+  const tab = ["report", "company", "documents"].includes(wanted) ? wanted : "overview";
   const { key } = useLocation();
   const job = state.status === "ready" ? state.data : null;
   return (
@@ -47,10 +48,12 @@ export function JobPage() {
               setParams(next === "overview" ? {} : { tab: next }, { replace: true })
             }
           >
-            <TabsList>
+            {/* Four names do not fit beside each other on a small phone. */}
+            <TabsList className="h-auto! max-w-full flex-wrap">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="report">Job report</TabsTrigger>
               <TabsTrigger value="company">Company</TabsTrigger>
+              <TabsTrigger value="documents">Documents</TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="mt-4">
               <Details job={data} />
@@ -60,6 +63,9 @@ export function JobPage() {
             </TabsContent>
             <TabsContent value="company" className="mt-4">
               <CompanyReportTab jobId={data.id} />
+            </TabsContent>
+            <TabsContent value="documents" className="mt-4">
+              <DocumentsTab jobId={data.id} />
             </TabsContent>
           </Tabs>
         )}
