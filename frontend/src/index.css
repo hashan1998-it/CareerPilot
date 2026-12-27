@@ -1,1 +1,63 @@
 @import "tailwindcss";
+
+/* Colours are named by role. Text pairs are checked for WCAG AA contrast by the browser tests. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f8fafc;
+  --surface: #ffffff;
+  --hover: #eef2f7;
+  --line: #dbe2ea;
+  --control: #64748b;
+  --ink: #0f172a;
+  --muted: #475569;
+  --accent: #1d4ed8;
+  --accent-strong: #1e40af;
+  --on-accent: #ffffff;
+  --good: #166534;
+  --bad: #b91c1c;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0b1120;
+  --surface: #131c2e;
+  --hover: #1e293b;
+  --line: #2b3a52;
+  --control: #8496b0;
+  --ink: #f1f5f9;
+  --muted: #a9b7ca;
+  --accent: #93b4fd;
+  --accent-strong: #bfd3fe;
+  --on-accent: #0b1120;
+  --good: #86efac;
+  --bad: #fca5a5;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Page headings receive focus only from script, to announce the new page. */
+  h1:focus {
+    outline: none;
+  }
+}

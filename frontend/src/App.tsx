@@ -1,69 +1,66 @@
-import { useCallback, useEffect, useState } from "react";
-import { getHealth, type Health } from "./api";
+import { useEffect } from "react";
+import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { getSettings } from "./api";
+import { DashboardPage } from "./pages/DashboardPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { Shell } from "./Shell";
+import { applyTheme } from "./theme";
+import { EmptyState, PageHeader, ToastProvider } from "./ui";
 
-type State = { kind: "loading" } | { kind: "offline" } | { kind: "loaded"; health: Health };
+/** Pages whose features arrive in later phases. They say so instead of showing sample data. */
+const UPCOMING = [
+  ["/jobs", "Discover Jobs", "Vacancies from your job sources will be listed here."],
+  ["/saved", "Saved Jobs", "Jobs you save will be listed here."],
+  ["/applications", "Applications", "You will track each application and its history here."],
+  ["/documents", "Documents", "Your tailored CVs and cover letters will be kept here."],
+  ["/interviews", "Interview Prep", "You will practise questions for each role here."],
+  ["/profile", "Profile", "You will import your CV and check your details here."],
+] as const;
 
 export function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
-
-  const check = useCallback(async (signal?: AbortSignal) => {
-    setState({ kind: "loading" });
-    try {
-      const health = await getHealth(signal);
-      if (!signal?.aborted) setState({ kind: "loaded", health });
-    } catch {
-      if (!signal?.aborted) setState({ kind: "offline" });
-    }
-  }, []);
-
+  // The database wins over the browser's copy, for example after its site data was cleared.
   useEffect(() => {
     const controller = new AbortController();
-    void check(controller.signal);
+    getSettings(controller.signal).then(
+      (settings) => !controller.signal.aborted && applyTheme(settings.theme),
+      () => undefined, // Each page reports connection problems itself.
+    );
     return () => controller.abort();
-  }, [check]);
+  }, []);
 
   return (
-    <main className="min-h-screen bg-white px-6 py-12 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-xl">
-        <h1 className="text-2xl font-semibold">CareerPilot AI</h1>
-        <section
-          aria-labelledby="status-heading"
-          className="mt-6 rounded-lg border border-slate-300 p-6 dark:border-slate-700"
-        >
-          <h2 id="status-heading" className="font-medium">
-            App status
-          </h2>
-          <p role="status" className="mt-2">
-            {describe(state)}
-          </p>
-          {state.kind === "loaded" && (
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Version {state.health.version}
-            </p>
-          )}
-          {needsRetry(state) && (
-            <button
-              type="button"
-              onClick={() => void check()}
-              className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            >
-              Check again
-            </button>
-          )}
-        </section>
-      </div>
-    </main>
+    <ToastProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            {UPCOMING.map(([path, title, text]) => (
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <>
+                    <PageHeader title={title} />
+                    <EmptyState title="Not available yet">{text}</EmptyState>
+                  </>
+                }
+              />
+            ))}
+            <Route
+              path="*"
+              element={
+                <>
+                  <PageHeader title="Page not found" />
+                  <Link to="/" className="text-accent underline">
+                    Go to the dashboard
+                  </Link>
+                </>
+              }
+            />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </ToastProvider>
   );
-}
-
-function needsRetry(state: State): boolean {
-  return state.kind === "offline" || (state.kind === "loaded" && state.health.status !== "ok");
-}
-
-function describe(state: State): string {
-  if (state.kind === "loading") return "Checking…";
-  if (state.kind === "offline") return "CareerPilot is not responding. Start it again, then retry.";
-  return state.health.status === "ok"
-    ? "CareerPilot is running and your local database is ready."
-    : "CareerPilot is running, but it cannot read your local database.";
 }

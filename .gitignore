@@ -18,3 +18,5 @@ coverage/
 exports/
 backups/
 *.tsbuildinfo
+test-results/
+playwright-report/

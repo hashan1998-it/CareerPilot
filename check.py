@@ -20,7 +20,7 @@ CHECKS = {
     "frontend lint": ("frontend", [NPM, "run", "-s", "lint"]),
     "frontend types": ("frontend", [NPM, "run", "-s", "typecheck"]),
     "frontend tests": ("frontend", [NPM, "run", "-s", "test"]),
-    "frontend build": ("frontend", [NPM, "run", "-s", "build"]),
+    "build and browser tests": ("frontend", [NPM, "run", "-s", "e2e"]),
 }
 
 

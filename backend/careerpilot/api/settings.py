@@ -1,11 +1,10 @@
-from collections.abc import Iterator
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
+from careerpilot.api.deps import SessionDep
 from careerpilot.models import Setting
 
 router = APIRouter()
@@ -15,14 +14,6 @@ class AppSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     theme: Literal["system", "light", "dark"] = "system"
     discovery_interval_hours: int = Field(default=4, ge=1, le=168)
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    with Session(request.app.state.engine) as session:
-        yield session
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
 
 
 @router.get("/settings")

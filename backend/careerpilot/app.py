@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from careerpilot.api import health, settings
+from careerpilot.api import dashboard, health, settings
 from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
 from careerpilot.errors import install_error_handlers
@@ -40,6 +40,7 @@ def create_app(config: Config) -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router, prefix=API)
     app.include_router(settings.router, prefix=API)
+    app.include_router(dashboard.router, prefix=API)
     _serve_interface(app, config)
     return app
 

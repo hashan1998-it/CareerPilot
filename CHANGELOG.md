@@ -9,3 +9,6 @@ Add the feasibility report and update project status. No application code.
 
 ## 0.1.0: Phase 01 foundation (2026-12-27)
 Add the local backend, database schema and migrations, launcher, configuration, status page and quality checks.
+
+## Phase 02 app shell (2026-12-27)
+Add navigation, the dashboard, Settings with light and dark themes, shared components and browser tests.

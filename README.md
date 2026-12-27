@@ -1,7 +1,7 @@
 # CareerPilot AI
 Personal, local-first job search assistant for one user, with Sri Lanka as the first market. It runs only on this computer.
 
-**Status:** the foundation (Phase 01) is built. Job discovery, matching, documents and tracking are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Status:** the foundation and app shell (Phases 01 and 02) are built. CV import, job discovery, matching, documents and tracking are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Install and start (Windows)
 You need [uv](https://docs.astral.sh/uv/) and Node.js 22.12 or newer (24 or 26 also work).
@@ -31,7 +31,7 @@ These optional environment variables are read at startup:
 The app always binds to `127.0.0.1`; this cannot be changed.
 
 ## Development
-- `python check.py` runs every lint, type, test and build check.
+- `python check.py` runs every lint, type, test and build check. The browser tests need Microsoft Edge.
 - For live reload, set `CAREERPILOT_DEV_ORIGINS=http://127.0.0.1:5173`, run `start.cmd --no-browser`, then run `npm run dev` in `frontend`.
 - After changing `backend/careerpilot/models.py`, run `.venv\Scripts\python make_migration.py "message" 0002` in `backend` (use the next number) and review the generated file.
 
