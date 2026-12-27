@@ -1,17 +1,23 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, Bookmark, ExternalLink } from "lucide-react";
 import { type ReactNode, useCallback } from "react";
 import { useNavigate, useLocation, useParams, useSearchParams } from "react-router";
-import { getJob, type JobDetail } from "../../api";
+import { getJob, getJobApplication, type JobDetail } from "../../api";
 import { Loaded, PageHeader, Section } from "../../components/page";
 import { Alert, AlertDescription } from "../../components/ui/alert";
+import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
+import { STATUSES } from "../applications/format";
+import { useApplication } from "../applications/useApplication";
+import { ApplyTab } from "./ApplyTab";
 import { DocumentsTab } from "./DocumentsTab";
 import { MatchSection } from "./MatchSection";
 import { CompanyReportTab, JobReportTab } from "./Reports";
+import { TrackingTab } from "./TrackingTab";
 import { date, isOld, MODES, place, salary } from "./format";
 
+const TABS = ["report", "company", "documents", "apply", "tracking"];
 const isScoring = (job: JobDetail) => job.scoring;
 
 export function JobPage() {
@@ -21,8 +27,11 @@ export function JobPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const wanted = params.get("tab") ?? "";
-  const tab = ["report", "company", "documents"].includes(wanted) ? wanted : "overview";
+  const tab = TABS.includes(wanted) ? wanted : "overview";
   const { key } = useLocation();
+  // Replacing the address keeps "Back to jobs" one step away.
+  const setTab = (next: string) =>
+    setParams(next === "overview" ? {} : { tab: next }, { replace: true });
   const job = state.status === "ready" ? state.data : null;
   return (
     <>
@@ -40,36 +49,92 @@ export function JobPage() {
         description={job ? (job.company ?? "Company not stated") : undefined}
       />
       <Loaded state={state} retry={retry}>
-        {(data) => (
-          <Tabs
-            value={tab}
-            // Replacing the address keeps "Back to jobs" one step away.
-            onValueChange={(next) =>
-              setParams(next === "overview" ? {} : { tab: next }, { replace: true })
-            }
-          >
-            {/* Four names do not fit beside each other on a small phone. */}
-            <TabsList className="h-auto! max-w-full flex-wrap">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="report">Job report</TabsTrigger>
-              <TabsTrigger value="company">Company</TabsTrigger>
-              <TabsTrigger value="documents">Documents</TabsTrigger>
-            </TabsList>
-            <TabsContent value="overview" className="mt-4">
-              <Details job={data} />
-            </TabsContent>
-            <TabsContent value="report" className="mt-4">
-              <JobReportTab jobId={data.id} />
-            </TabsContent>
-            <TabsContent value="company" className="mt-4">
-              <CompanyReportTab jobId={data.id} />
-            </TabsContent>
-            <TabsContent value="documents" className="mt-4">
-              <DocumentsTab jobId={data.id} />
-            </TabsContent>
-          </Tabs>
-        )}
+        {(data) => <Job job={data} tab={tab} setTab={setTab} />}
       </Loaded>
+    </>
+  );
+}
+
+function Job({
+  job,
+  tab,
+  setTab,
+}: {
+  job: JobDetail;
+  tab: string;
+  setTab: (tab: string) => void;
+}) {
+  const load = useCallback((signal: AbortSignal) => getJobApplication(job.id, signal), [job.id]);
+  const [state, reload] = useLoad(load);
+  const change = useApplication(reload);
+  const application = state.status === "ready" ? state.data.application : null;
+  return (
+    <>
+      {state.status === "ready" && (
+        <div className="mb-4 flex min-h-8 flex-wrap items-center gap-3">
+          {application ? (
+            <>
+              <Badge>{STATUSES[application.status]}</Badge>
+              {tab !== "tracking" && (
+                <Button variant="outline" onClick={() => setTab("tracking")}>
+                  Open tracking
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              aria-busy={change.busy}
+              onClick={() => void change.start(job.id, "saved")}
+            >
+              <Bookmark aria-hidden />
+              Save this job
+            </Button>
+          )}
+        </div>
+      )}
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          setTab(next);
+          if (next === "apply") reload(); // A document may have been made meanwhile.
+        }}
+      >
+        {/* The names do not fit beside each other on a small phone. */}
+        <TabsList className="h-auto! max-w-full flex-wrap">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="report">Job report</TabsTrigger>
+          <TabsTrigger value="company">Company</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
+          <TabsTrigger value="apply">Apply</TabsTrigger>
+          <TabsTrigger value="tracking">Tracking</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="mt-4">
+          <Details job={job} />
+        </TabsContent>
+        <TabsContent value="report" className="mt-4">
+          <JobReportTab jobId={job.id} />
+        </TabsContent>
+        <TabsContent value="company" className="mt-4">
+          <CompanyReportTab jobId={job.id} />
+        </TabsContent>
+        <TabsContent value="documents" className="mt-4">
+          <DocumentsTab jobId={job.id} />
+        </TabsContent>
+        <TabsContent value="apply" className="mt-4">
+          <Loaded state={state} retry={reload}>
+            {(data) => <ApplyTab jobId={job.id} data={data} change={change} />}
+          </Loaded>
+        </TabsContent>
+        {/* It stays on the page so that looking at another tab does not lose unsaved notes. */}
+        <TabsContent value="tracking" className="mt-4" forceMount hidden={tab !== "tracking"}>
+          <Loaded state={state} retry={reload}>
+            {(data) => (
+              <TrackingTab jobId={job.id} application={data.application} change={change} />
+            )}
+          </Loaded>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

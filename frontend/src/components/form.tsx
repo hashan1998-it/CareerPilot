@@ -30,7 +30,8 @@ interface TextFieldProps {
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
-  type?: "text" | "email" | "tel";
+  type?: "text" | "email" | "tel" | "date";
+  max?: string;
   inputMode?: "numeric";
   autoComplete?: string;
 }
@@ -93,17 +94,20 @@ export function FieldError({ id, children }: { id: string; children?: string }) 
 }
 
 export function Choice<T extends string>({
+  id: givenId,
   label,
   value,
   options,
   onChange,
 }: {
-  label: string;
+  id?: string;
+  label: ReactNode;
   value: T;
   options: Record<T, string>;
   onChange: (value: T) => void;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = givenId ?? ownId;
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>

@@ -11,6 +11,7 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { useLoad } from "../../useLoad";
 import { useSources } from "../../useSources";
+import { STATUSES } from "../applications/format";
 import { date, isOld, MODES, place, POSSIBLE_SCORE, STRONG_SCORE } from "./format";
 import { MatchBadges } from "./MatchSection";
 
@@ -248,6 +249,7 @@ function JobCard({ job }: { job: Job }) {
         {job.listings.map((listing) => listing.name).join(", ")}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
+        {job.application_status && <Badge>{STATUSES[job.application_status]}</Badge>}
         {job.match && <MatchBadges match={job.match} />}
         {job.work_mode !== "unknown" && <Badge variant="secondary">{MODES[job.work_mode]}</Badge>}
         {job.employment_type && <Badge variant="secondary">{job.employment_type}</Badge>}

@@ -113,7 +113,7 @@ def _row(document: Document, job: Job, company: Company | None) -> dict[str, Any
     }
 
 
-def _detail(session: Session, document: Document) -> DocumentDetail:
+def detail(session: Session, document: Document) -> DocumentDetail:
     job, company = _job(session, document.job_id)
     versions = session.scalars(
         select(Document)
@@ -197,7 +197,7 @@ def start_document(job_id: int, body: Start, session: SessionDep) -> DocumentDet
     content: Content = profile if body.kind == "cv" else letter(profile, job, company)
     document = add_version(session, Draft(job_id, body.kind, content, "profile"))
     session.commit()
-    return _detail(session, document)
+    return detail(session, document)
 
 
 @router.post("/jobs/{job_id}/documents/draft", status_code=202)
@@ -210,7 +210,7 @@ def draft_document(job_id: int, body: Start, request: Request, session: SessionD
 
 @router.get("/documents/{document_id}")
 def read_document(document_id: int, session: SessionDep) -> DocumentDetail:
-    return _detail(session, _document(session, document_id))
+    return detail(session, _document(session, document_id))
 
 
 @router.patch("/documents/{document_id}")
@@ -226,7 +226,7 @@ def save_document(document_id: int, body: Edit, session: SessionDep) -> Document
     kind: DocumentKind = "cv" if document.kind == "cv" else "cover_letter"
     saved = add_version(session, Draft(document.job_id, kind, content, "edited"))
     session.commit()
-    return _detail(session, saved)
+    return detail(session, saved)
 
 
 @router.get("/documents/{document_id}/preview")

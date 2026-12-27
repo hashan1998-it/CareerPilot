@@ -16,7 +16,7 @@ from careerpilot.discovery.records import SRI_LANKA, JobRecord, tidy, web_url
 from careerpilot.errors import AppError
 from careerpilot.matching.score import Explanation
 from careerpilot.matching.service import pending
-from careerpilot.models import Company, Job, JobSource, Match, Source, utcnow
+from careerpilot.models import Application, Company, Job, JobSource, Match, Source, utcnow
 
 router = APIRouter()
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
@@ -58,6 +58,7 @@ class JobSummary(BaseModel):
     state: str
     listings: list[Listing]
     match: MatchSummary | None
+    application_status: str | None  # Null if the user has not saved this job.
 
 
 class JobDetail(JobSummary):
@@ -73,7 +74,7 @@ class JobPage(BaseModel):
     unscored: int | None
 
 
-def _listings(session: Session, job_ids: Sequence[int]) -> dict[int, list[Listing]]:
+def listings_of(session: Session, job_ids: Sequence[int]) -> dict[int, list[Listing]]:
     rows = session.execute(
         select(JobSource.job_id, Source.key, JobSource.url)
         .join(Source, Source.id == JobSource.source_id)
@@ -87,7 +88,13 @@ def _listings(session: Session, job_ids: Sequence[int]) -> dict[int, list[Listin
 
 
 def _fields(job: Job, company: str | None, listings: list[Listing]) -> dict[str, Any]:
-    names = set(JobSummary.model_fields) - {"company", "salary", "listings", "match"}
+    names = set(JobSummary.model_fields) - {
+        "company",
+        "salary",
+        "listings",
+        "match",
+        "application_status",
+    }
     values = {name: getattr(job, name) for name in names}
     return values | {"company": company, "salary": job.salary_json, "listings": listings}
 
@@ -107,9 +114,10 @@ def list_jobs(
 ) -> JobPage:
     """Open vacancies. "other" holds every job that is not stated to be in Sri Lanka."""
     query = (
-        select(Job, Company.name, Match.score, Match.eligibility)
+        select(Job, Company.name, Match.score, Match.eligibility, Application.status)
         .outerjoin(Company, Company.id == Job.company_id)
         .outerjoin(Match, Match.job_id == Job.id)
+        .outerjoin(Application, Application.job_id == Job.id)
         .where(Job.state == "active", or_(Job.expires_at.is_(None), Job.expires_at > utcnow()))
         .where(
             Job.country == SRI_LANKA
@@ -140,15 +148,16 @@ def list_jobs(
         .limit(limit)
         .offset(offset)
     ).all()
-    listings = _listings(session, [row[0].id for row in rows])
+    listings = listings_of(session, [row[0].id for row in rows])
     return JobPage(
         total=total,
         items=[
             JobSummary.model_validate(
                 _fields(job, company, listings[job.id])
                 | {"match": None if score is None else {"score": score, "eligibility": state}}
+                | {"application_status": status}
             )
-            for job, company, score, state in rows
+            for job, company, score, state, status in rows
         ],
         unscored=pending(session),
     )
@@ -160,12 +169,18 @@ def read_job(job_id: int, session: SessionDep) -> JobDetail:
     if job is None:
         raise AppError(404, "not_found", "This job does not exist.")
     company = session.get(Company, job.company_id) if job.company_id else None
-    values = _fields(job, company.name if company else None, _listings(session, [job.id])[job.id])
+    values = _fields(job, company.name if company else None, listings_of(session, [job.id])[job.id])
     row = session.scalar(select(Match).where(Match.job_id == job.id))
     match = row and {"score": row.score, "eligibility": row.eligibility, **row.explanation_json}
     scoring = row is None and job.state == "active" and pending(session) is not None
     return JobDetail.model_validate(
-        values | {"description": job.description, "match": match, "scoring": scoring}
+        values
+        | {"description": job.description, "match": match, "scoring": scoring}
+        | {
+            "application_status": session.scalar(
+                select(Application.status).where(Application.job_id == job.id)
+            )
+        }
     )
 
 

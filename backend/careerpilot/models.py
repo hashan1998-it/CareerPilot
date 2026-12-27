@@ -192,6 +192,8 @@ class Application(Base):
     status: Mapped[str] = mapped_column(default="saved", index=True)
     applied_at: Mapped[datetime | None]
     notes: Mapped[str | None]
+    # The steps of the checklist that the user has ticked.
+    done_steps: Mapped[list[str]] = mapped_column(default=list, server_default="[]")
 
 
 class StatusHistory(Base):
@@ -246,6 +248,7 @@ class Reminder(Base):
         ForeignKey("applications.id", ondelete="CASCADE"), index=True
     )
     due_at: Mapped[datetime] = mapped_column(index=True)
+    note: Mapped[str] = mapped_column(default="", server_default="")
     completed_at: Mapped[datetime | None]
 
 

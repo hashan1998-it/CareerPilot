@@ -145,6 +145,8 @@ export interface Job {
   state: "active" | "expired" | "archived";
   listings: { source: string; name: string; url: string | null }[];
   match: MatchSummary | null;
+  /** Null if the user has not saved this job. */
+  application_status: ApplicationStatus | null;
 }
 
 export type Eligibility = "pass" | "fail" | "unknown";
@@ -330,6 +332,70 @@ export interface JobDocuments {
   cover_letter: JobDocument;
 }
 
+export type ApplicationStatus =
+  | "saved"
+  | "preparing"
+  | "applied"
+  | "screening"
+  | "assessment"
+  | "interview"
+  | "offer"
+  | "accepted"
+  | "rejected"
+  | "withdrawn"
+  | "expired"
+  | "no_response";
+
+export interface Reminder {
+  id: number;
+  application_id: number;
+  job_id: number;
+  job_title: string;
+  company: string | null;
+  due_at: string;
+  note: string;
+  completed_at: string | null;
+}
+
+/** A saved job or an application. */
+export interface ApplicationRow {
+  id: number;
+  job_id: number;
+  job_title: string;
+  company: string | null;
+  job_ended: boolean;
+  status: ApplicationStatus;
+  applied_at: string | null;
+  changed_at: string;
+  next_reminder: string | null;
+}
+
+export interface Application extends ApplicationRow {
+  notes: string;
+  done_steps: string[];
+  history: {
+    old_status: ApplicationStatus | null;
+    new_status: ApplicationStatus;
+    changed_at: string;
+  }[];
+  reminders: Reminder[];
+}
+
+export interface ApplyStep {
+  id: string;
+  title: string;
+  points: string[];
+  warnings: string[];
+  /** The advert's own words. */
+  quotes: string[];
+  links: { label: string; url: string }[];
+}
+
+export interface JobApplication {
+  application: Application | null;
+  steps: ApplyStep[];
+}
+
 export interface AiStatus {
   enabled: boolean;
   ready: boolean;
@@ -373,6 +439,7 @@ async function request<T>(path: string, init: RequestInit = {}, accept: number[]
     if (init.signal?.aborted) throw error;
     throw new ApiError("CareerPilot is not responding. Start it again, then retry.");
   }
+  if (response.status === 204) return undefined as T; // Deleted.
   let body: unknown;
   try {
     body = await response.json();
@@ -445,6 +512,26 @@ export const getPreview = (id: number, signal: AbortSignal) =>
   request<{ total: number; pages: string[] }>(`/documents/${id}/preview`, { signal });
 export const downloadAddress = (id: number, format: "pdf" | "docx") =>
   `/api/v1/documents/${id}/download?format=${format}`;
+
+export const getJobApplication = (jobId: number, signal: AbortSignal) =>
+  request<JobApplication>(`/jobs/${jobId}/application`, { signal });
+export const getApplications = (signal: AbortSignal) =>
+  request<ApplicationRow[]>("/applications", { signal });
+export const startApplication = (job_id: number, status: ApplicationStatus) =>
+  send<Application>("POST", "/applications", { job_id, status });
+export const editApplication = (
+  id: number,
+  changes: Partial<Pick<Application, "status" | "applied_at" | "notes" | "done_steps">>,
+) => send<Application>("PATCH", `/applications/${id}`, changes);
+export const removeApplication = (id: number) =>
+  request<void>(`/applications/${id}`, { method: "DELETE" });
+export const getReminders = (signal: AbortSignal) => request<Reminder[]>("/reminders", { signal });
+export const addReminder = (application_id: number, due_at: string, note: string) =>
+  send<Reminder>("POST", "/reminders", { application_id, due_at, note });
+export const completeReminder = (id: number, completed: boolean) =>
+  send<Reminder>("PATCH", `/reminders/${id}`, { completed });
+export const removeReminder = (id: number) =>
+  request<void>(`/reminders/${id}`, { method: "DELETE" });
 
 export const getTask = (id: number, signal: AbortSignal) =>
   request<Task>(`/tasks/${id}`, { signal });

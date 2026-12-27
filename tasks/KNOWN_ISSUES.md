@@ -11,7 +11,7 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Some listed vacancies may already be filled: most sources give no closing date.
 - International feeds can contain misleading or low-quality adverts; CareerPilot does not judge them yet.
 - If a job site changes its format, that source reports a failure until its reader is updated.
-- CV import has only been tested with synthetic CVs. Unusual layouts can put details in the wrong field, so the user must check the draft.
+- CV import has been tested with synthetic CVs and with the owner's CV. Unusual layouts can put details in the wrong field, so the user must check the draft.
 - Scanned CVs are refused with an explanation; there is no text recognition for images.
 - Section headings are recognised in English only.
 - Match scores follow fixed English word lists. A skill, job title or requirement written in an unusual way can be missed; IT, finance, marketing and office roles are covered best.
@@ -24,3 +24,5 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - The fact check of documents compares numbers, known skills, strong claims, titles, employers and dates. It cannot tell whether a sentence is true, and it can warn about harmless words.
 - Word files were checked by reading them back, not in Word itself, which is not installed on the development PC.
 - Documents cannot be deleted yet, and PDF headings and dates are in English.
+- The checklist finds instructions, email addresses and payments in an advert by fixed English words, so it can miss some.
+- Reminders are only seen while CareerPilot is open; there are no Windows notifications or emails.

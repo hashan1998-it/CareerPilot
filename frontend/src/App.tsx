@@ -4,6 +4,8 @@ import { RouterProvider } from "react-router/dom";
 import { getSettings } from "./api";
 import { EmptyState, PageHeader } from "./components/page";
 import { Toaster } from "./components/ui/sonner";
+import { ApplicationsPage } from "./pages/applications/ApplicationsPage";
+import { SavedPage } from "./pages/applications/SavedPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentPage } from "./pages/documents/DocumentPage";
 import { DocumentsPage } from "./pages/documents/DocumentsPage";
@@ -17,8 +19,6 @@ import { applyTheme } from "./theme";
 
 /** Pages whose features arrive in later phases. They say so instead of showing sample data. */
 const UPCOMING = [
-  ["/saved", "Saved Jobs", "Jobs you save will be listed here."],
-  ["/applications", "Applications", "You will track each application and its history here."],
   ["/interviews", "Interview Prep", "You will practise questions for each role here."],
 ] as const;
 
@@ -29,6 +29,8 @@ const ROUTES = createRoutesFromElements(
     <Route path="/jobs" element={<JobsPage />} />
     <Route path="/jobs/new" element={<AddJobPage />} />
     <Route path="/jobs/:id" element={<JobPage />} />
+    <Route path="/saved" element={<SavedPage />} />
+    <Route path="/applications" element={<ApplicationsPage />} />
     <Route path="/documents" element={<DocumentsPage />} />
     <Route path="/documents/:id" element={<DocumentPage />} />
     <Route path="/profile" element={<ProfilePage />} />

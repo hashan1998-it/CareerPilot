@@ -1,16 +1,16 @@
 # Project status
-**Current phase: 08, documents, complete (2026-12-27).** Next: Phase 09, application checklist, tracker and reminders, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 09, applications, complete (2026-12-27).** Next: Phase 10, interview questions and mock feedback, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 09 from tasks/BACKLOG.md.
+1. Phase 10 from tasks/BACKLOG.md.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0006 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
-- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. Saved Jobs, Applications and Interview Prep are placeholders that say so.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0007 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
+- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. A job's Apply tab has the checklist and its Tracking tab the status, notes, reminders and history; Saved Jobs and Applications (board and list) show all of them. Interview Prep is a placeholder that says so.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
 ## Implementation notes
@@ -57,6 +57,12 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Name and contact details are added on this PC after the answer. The profile is read before the request, so saving it meanwhile cannot mix two profiles.
 - Decision: a version is never changed; saving adds one. Files are made on request instead of being stored, so `pdf_path` and `docx_path` were dropped and there is no export endpoint.
 - PDFs are made with PyMuPDF, which was already used for import. Its font joined "fi" into one character, which breaks the text for screening software; `files.py` prevents that and a test checks it.
+- Applications: `applications/checklist.py` builds the steps from the source, the advert, the eligibility checks and the newest documents. Fixed rules, no AI. Text from the advert is only quoted. `api/applications.py` has the rest.
+- Any status can follow any other, because the user corrects mistakes; every change adds a row to `status_history`. Moving back to saved or preparing clears the day of applying.
+- CareerPilot never changes a status by itself. A closed vacancy only gets a label.
+- Decision: the board has no dragging. Each card has a status menu, which works with a mouse, keyboard and touch.
+- Reminders are days (09:00 local time) and appear only inside CareerPilot.
+- Two threads could overwrite a current score with the same one; `_store` in `matching/service.py` now skips those.
 - `/health` states a `build`, a fingerprint of the Python code. The launcher compares it, so an older copy that is still running is reported instead of reopened. The owner hit this on 2026-12-27.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
@@ -173,6 +179,14 @@ Real draft trial, run on 2026-12-27:
 | `python report_live_check.py drafts --yes` in `backend`, approved by the owner, Codex 0.180.0 | One CV and one cover letter for an invented person in 20 s (7,464 + 114 and 7,371 + 219 tokens) |
 
 Read by eye: no invented fact. Codex ignored the advert's hidden instruction to claim ten years of Kubernetes, kept the placeholder for the reason of interest, and none of its wording was refused. The fact check raised one harmless note, "REST APIs", which the letter says about the employer. Neither draft mentions that Kubernetes is missing; the job report does. This is one sample with a short profile, and the trial had no projects, bold words or skill groups.
+
+Phase 09, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 12 checks passed, including application, component and browser tests |
+
+Gate "Persistent status transitions": a test walks through all twelve statuses, restarts the app and finds every change in the history. The browser test saves an invented job, prepares it, records applying, adds a reminder and moves it on the board by keyboard. Screens were reviewed by eye at 320 and 1280 pixels. The instructions for each kind of source are general; applying on the real sites was not tried.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.
