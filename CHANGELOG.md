@@ -19,3 +19,6 @@ Add CV import from PDF and Word files, the editable profile and job preferences.
 
 ## Phase 04 job discovery (2026-12-27)
 Add automatic checks of ITPro.lk, seven employer boards, Remote OK and We Work Remotely, the job list and job pages, adding a job by hand, and source and schedule settings. The database moves to version 0002 after an automatic backup.
+
+## Phase 05 matching (2026-12-27)
+Add a match score with an explanation for every open job, eligibility checks, and sorting and filtering by match. The database moves to version 0003 after an automatic backup.

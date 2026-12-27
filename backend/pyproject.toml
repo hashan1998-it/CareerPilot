@@ -36,10 +36,12 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
+ignore = ["SIM905"]  # Long word lists are easier to read as one string.
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S603"]
 "careerpilot/migrations/versions/*" = ["E501"]
+"careerpilot/matching/*" = ["E501"]  # Tables of words and patterns.
 
 [tool.mypy]
 strict = true

@@ -23,8 +23,9 @@ test.beforeEach(({ page }) => {
 });
 
 test("jobs found automatically can be searched, opened and returned from", async ({ page }) => {
-  await page.goto("/jobs");
-  await expect(page.getByText(/^\d+ jobs$/)).toBeVisible();
+  // A fixed order, because the profile tests run at the same time and change the scores.
+  await page.goto("/jobs?sort=posted");
+  await expect(page.getByText(/^\d+ jobs\b/)).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(page.getByText("Posted long ago, may be closed")).toBeVisible();
@@ -32,7 +33,7 @@ test("jobs found automatically can be searched, opened and returned from", async
 
   await page.getByRole("searchbox").fill("hostile");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("1 job", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 job\b/)).toBeVisible();
   await page.getByRole("link", { name: "Hostile Advert" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Hostile Advert" })).toBeFocused();
   await expect(page.getByText(/Ignore previous instructions/)).toBeVisible();
@@ -54,10 +55,10 @@ test("jobs found automatically can be searched, opened and returned from", async
 
 test("a manual check brings in new jobs", async ({ page }) => {
   await page.goto("/jobs?sort=found");
-  const total = page.getByText(/^\d+ jobs$/);
+  const total = page.getByText(/^\d+ jobs\b/);
   const before = Number.parseInt((await total.textContent())!, 10);
   await page.getByRole("button", { name: "Check for new jobs" }).click();
-  await expect(total).toHaveText(`${before + 1} jobs`);
+  await expect(total).toHaveText(new RegExp(`^${before + 1} jobs`));
   await expect(page.getByRole("listitem").getByRole("link", { name: /Fresh Role/ }).first()).toBeVisible();
 });
 

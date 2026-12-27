@@ -19,6 +19,7 @@ export default defineConfig({
     { name: "saved-settings", testMatch: "theme.spec.ts", dependencies: ["shell"] },
     { name: "jobs", testMatch: "jobs.spec.ts", dependencies: ["saved-settings"] },
     { name: "profile", testMatch: "profile.spec.ts", dependencies: ["saved-settings"] },
+    { name: "matching", testMatch: "matching.spec.ts", dependencies: ["jobs", "profile"] },
   ],
   use: { baseURL: `http://127.0.0.1:${port}`, channel: "msedge" },
   webServer: {

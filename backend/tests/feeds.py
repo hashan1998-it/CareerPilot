@@ -32,9 +32,10 @@ def rss(*items):
     )
 
 
-def wwr_item(slug, heading, region="Anywhere in the World", expires=20):
+def wwr_item(slug, heading, region="Anywhere in the World", expires=20, countries=""):
     url = f"https://weworkremotely.com/remote-jobs/{slug}"
-    return f"""<item><title>{heading}</title><region>{region}</region><type>Full-Time</type>
+    return f"""<item><title>{heading}</title><region>{region}</region>
+    <country>{countries}</country><type>Full-Time</type>
     <description>&lt;p&gt;Synthetic &amp;amp; remote&lt;/p&gt;</description>
     <pubDate>{format_datetime(NOW - DAY)}</pubDate>
     <expires_at>{format_datetime(NOW + expires * DAY)}</expires_at>

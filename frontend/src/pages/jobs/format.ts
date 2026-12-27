@@ -1,5 +1,15 @@
 import type { Job, JobMode } from "../../api";
 
+export const STRONG_SCORE = 75;
+export const POSSIBLE_SCORE = 50;
+
+export const matchLabel = (score: number) =>
+  score >= STRONG_SCORE
+    ? "Strong match"
+    : score >= POSSIBLE_SCORE
+      ? "Possible match"
+      : "Weak match";
+
 export const MODES: Record<JobMode, string> = {
   onsite: "On site",
   hybrid: "Hybrid",

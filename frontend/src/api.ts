@@ -108,10 +108,44 @@ export interface Job {
   last_seen: string;
   state: "active" | "expired" | "archived";
   listings: { source: string; name: string; url: string | null }[];
+  match: MatchSummary | null;
+}
+
+export type Eligibility = "pass" | "fail" | "unknown";
+
+export interface MatchSummary {
+  score: number;
+  eligibility: Eligibility;
+}
+
+export type MatchPart =
+  | "skills"
+  | "experience"
+  | "preferences"
+  | "education"
+  | "direction"
+  | "industry";
+
+/** How the fixed rules reached the score. */
+export interface Match extends MatchSummary {
+  parts: { key: MatchPart; weight: number; points: number; known: boolean; reasons: string[] }[];
+  matched_skills: { name: string; via: string | null }[];
+  missing_skills: { name: string; optional: boolean }[];
+  checks: { status: Eligibility; reason: string; quote: string | null }[];
 }
 
 export interface JobDetail extends Job {
   description: string | null;
+  match: Match | null;
+  /** A score is on its way. */
+  scoring: boolean;
+}
+
+export interface JobPage {
+  total: number;
+  items: Job[];
+  /** Open jobs still waiting for a score. Null until a profile has been saved. */
+  unscored: number | null;
 }
 
 export interface NewJob {
@@ -196,7 +230,7 @@ export const getPreferences = (signal: AbortSignal) =>
   request<Preferences>("/preferences", { signal });
 
 export const getJobs = (query: URLSearchParams, signal: AbortSignal) =>
-  request<{ total: number; items: Job[] }>(`/jobs?${query}`, { signal });
+  request<JobPage>(`/jobs?${query}`, { signal });
 export const getJob = (id: string, signal: AbortSignal) =>
   request<JobDetail>(`/jobs/${encodeURIComponent(id)}`, { signal });
 export const getSources = (signal?: AbortSignal) => request<JobSource[]>("/sources", { signal });

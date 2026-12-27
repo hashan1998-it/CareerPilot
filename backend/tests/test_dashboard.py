@@ -8,7 +8,6 @@ from careerpilot.models import (
     DiscoveryRun,
     Job,
     Match,
-    Profile,
     Reminder,
     Source,
     utcnow,
@@ -40,12 +39,12 @@ def test_counts_only_what_needs_attention(client):
             Job(title="new but expired", country="Sri Lanka", state="expired"),
             Job(title="old", country="Sri Lanka", first_seen=now - 8 * day),
         ]
-        session.add_all([*jobs, Profile(verified_json={}, version=2)])
+        session.add_all(jobs)
         session.flush()
 
-        def match(job, score=90, version=2, **extra):
+        def match(job, score=90, **extra):
             return Match(
-                job_id=job.id, score=score, profile_version=version, explanation_json={}, **extra
+                job_id=job.id, score=score, profile_version=1, explanation_json={}, **extra
             )
 
         applied = Application(job_id=jobs[0].id, status="applied")
@@ -53,7 +52,7 @@ def test_counts_only_what_needs_attention(client):
             [
                 match(jobs[0], score=75),
                 match(jobs[1], score=74.9),
-                match(jobs[1], version=1),
+                match(jobs[2]),
                 match(jobs[3]),
                 match(jobs[4], eligibility="fail"),
                 applied,

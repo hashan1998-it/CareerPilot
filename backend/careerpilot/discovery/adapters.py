@@ -133,6 +133,16 @@ def itpro(fetch: Fetcher, _board: str, _known: frozenset[str]) -> Iterator[JobRe
     yield from _each(_rss_items(fetch.get("https://itpro.lk/rss/all/")), build)
 
 
+def _countries(text: str | None) -> tuple[str, ...] | None:
+    """'(flag) Canada, (flag) Bolivia (Plurinational State of), and (flag) Peru' as names.
+
+    We Work Remotely labels jobs "Anywhere in the World" even when this list is short.
+    """
+    parts = re.split(r",\s*(?:and\s+)?(?=[^\w\s])|\s+and\s+(?=[^\w\s])", text or "")
+    names = (re.sub(r"^[^\w]+", "", part).strip()[:100] for part in parts)
+    return tuple(name for name in names if name) or None
+
+
 def weworkremotely(fetch: Fetcher, _board: str, _known: frozenset[str]) -> Iterator[JobRecord]:
     def build(item: ET.Element) -> JobRecord:
         heading = _required(line(item.findtext("title")))
@@ -144,6 +154,7 @@ def weworkremotely(fetch: Fetcher, _board: str, _known: frozenset[str]) -> Itera
             company=company if separator else None,
             description=html_to_text(item.findtext("description") or ""),
             location_text=line(item.findtext("region")),
+            allowed_countries=_countries(item.findtext("country")),
             work_mode="remote",
             employment_type=employment_type(item.findtext("type")),
             published_at=_rss_date(item.findtext("pubDate")),

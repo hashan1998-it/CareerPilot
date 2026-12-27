@@ -1,19 +1,23 @@
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { getJobs, type Job } from "../../api";
+import { getJobs, type Job, type JobPage } from "../../api";
 import { Choice } from "../../components/form";
 import { EmptyState, Loaded, PageHeader } from "../../components/page";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Checkbox } from "../../components/ui/checkbox";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { useLoad } from "../../useLoad";
 import { useSources } from "../../useSources";
-import { date, isOld, MODES, place } from "./format";
+import { date, isOld, MODES, place, POSSIBLE_SCORE, STRONG_SCORE } from "./format";
+import { MatchBadges } from "./MatchSection";
 
 const PAGE_SIZE = 25;
-const FILTERS = ["search", "source", "work_mode", "sort"];
+const FILTERS = ["search", "source", "work_mode", "min_score", "hide_ineligible", "sort"];
+const SORTS = { match: "Best match", posted: "Newest posted", found: "Newest found" };
+const isScoring = (page: JobPage) => !!page.unscored;
 
 /** The address holds the filters, so going back from a job returns to the same list. */
 export function JobsPage() {
@@ -32,8 +36,10 @@ export function JobsPage() {
   }
   const key = query.toString();
   const load = useCallback((signal: AbortSignal) => getJobs(new URLSearchParams(key), signal), [key]);
-  const [jobs, reloadJobs] = useLoad(load);
+  const [jobs, reloadJobs] = useLoad(load, isScoring);
   const { state: sources, busy, check } = useSources(reloadJobs);
+  const hideId = useId();
+  const sort = params.get("sort");
   const filtered = FILTERS.some((name) => name !== "sort" && params.has(name));
 
   function change(values: Record<string, string>) {
@@ -93,8 +99,8 @@ export function JobsPage() {
         </p>
       )}
 
-      <div className="mb-6 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
-        <SearchBox value={params.get("search") ?? ""} onSearch={(search) => change({ search })} />
+      <SearchBox value={params.get("search") ?? ""} onSearch={(search) => change({ search })} />
+      <div className="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Choice
           label="Source"
           value={params.get("source") ?? "any"}
@@ -113,15 +119,41 @@ export function JobsPage() {
           onChange={(value) => change({ work_mode: value === "any" ? "" : value })}
         />
         <Choice
+          label="Match"
+          value={params.get("min_score") ?? "any"}
+          options={{
+            any: "Any score",
+            [POSSIBLE_SCORE]: `${POSSIBLE_SCORE} or more`,
+            [STRONG_SCORE]: `Strong, ${STRONG_SCORE} or more`,
+          }}
+          onChange={(value) => change({ min_score: value === "any" ? "" : value })}
+        />
+        <Choice
           label="Sort by"
-          value={params.get("sort") === "found" ? "found" : "posted"}
-          options={{ posted: "Newest posted", found: "Newest found" }}
-          onChange={(value) => change({ sort: value === "found" ? value : "" })}
+          value={sort === "posted" || sort === "found" ? sort : "match"}
+          options={SORTS}
+          onChange={(value) => change({ sort: value === "match" ? "" : value })}
         />
       </div>
+      <div className="mt-4 mb-6 flex items-center gap-2">
+        <Checkbox
+          id={hideId}
+          checked={params.get("hide_ineligible") === "true"}
+          onCheckedChange={(on) => change({ hide_ineligible: on === true ? "true" : "" })}
+        />
+        <Label htmlFor={hideId}>Hide jobs I cannot apply for</Label>
+      </div>
+      {jobs.status === "ready" && jobs.data.unscored === null && (
+        <p className="mb-4 text-sm">
+          <Link to="/profile" className="font-medium text-primary underline underline-offset-4">
+            Save your profile
+          </Link>{" "}
+          to see how well each job fits you.
+        </p>
+      )}
 
       <Loaded state={jobs} retry={reloadJobs}>
-        {({ total, items }) =>
+        {({ total, items, unscored }) =>
           total === 0 ? (
             filtered ? (
               <EmptyState title="No jobs match">
@@ -142,6 +174,7 @@ export function JobsPage() {
             <>
               <p role="status" className="mb-3 text-sm text-muted-foreground">
                 {total.toLocaleString()} {total === 1 ? "job" : "jobs"}
+                {!!unscored && ". Scores are being updated."}
               </p>
               <ul className="space-y-3">
                 {items.map((job) => (
@@ -215,6 +248,7 @@ function JobCard({ job }: { job: Job }) {
         {job.listings.map((listing) => listing.name).join(", ")}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
+        {job.match && <MatchBadges match={job.match} />}
         {job.work_mode !== "unknown" && <Badge variant="secondary">{MODES[job.work_mode]}</Badge>}
         {job.employment_type && <Badge variant="secondary">{job.employment_type}</Badge>}
         {isOld(job) && <Badge variant="outline">Posted long ago, may be closed</Badge>}

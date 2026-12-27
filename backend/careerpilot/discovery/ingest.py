@@ -4,17 +4,17 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from careerpilot.discovery.catalogue import info
 from careerpilot.discovery.records import JobRecord, normalize_url
-from careerpilot.models import Company, Job, JobSource, Source, utcnow
+from careerpilot.models import Company, Job, JobSource, Match, Source, utcnow
 
 MISSED_CHECKS = 2  # One missing answer can be a glitch at the source.
 FIELDS = (
-    "title", "description", "country", "city", "location_text", "work_mode",
-    "employment_type", "salary", "published_at", "expires_at",
+    "title", "description", "country", "city", "location_text", "allowed_countries",
+    "work_mode", "employment_type", "salary", "published_at", "expires_at",
 )  # fmt: skip
 SUFFIXES = re.compile(
     r"\b(pvt|private|pte|pty|ltd|limited|plc|inc|incorporated|llc|llp|gmbh|co|corp|corporation)\b"
@@ -84,6 +84,8 @@ def _apply(job: Job, record: JobRecord, company: Company | None, overwrite: bool
         value, current = getattr(record, name), getattr(job, column)
         if value in (None, "unknown"):
             continue
+        if name == "allowed_countries":
+            value = list(value)
         if overwrite or current in (None, "unknown"):
             setattr(job, column, value)
     if company and (overwrite or job.company_id is None):
@@ -118,6 +120,7 @@ def ingest(
             first = session.scalar(select(func.min(JobSource.id)).where(JobSource.job_id == job.id))
             company = _company(session, record.company)
             _apply(job, record, company, overwrite=link.id == first)
+            _forget_score(session, job)
             link.content_hash = record.content_hash
             link.url = record.url
         result: Literal["added", "known"] = "known"
@@ -132,6 +135,7 @@ def ingest(
         if duplicate:
             job = duplicate
             _apply(job, record, company, overwrite=False)
+            _forget_score(session, job)
         else:
             job = Job(title=record.title, first_seen=now)
             session.add(job)
@@ -152,6 +156,10 @@ def ingest(
         job.state = "expired" if _passed(job, now) else "active"
     session.flush()
     return job, result
+
+
+def _forget_score(session: Session, job: Job) -> None:
+    session.execute(delete(Match).where(Match.job_id == job.id))
 
 
 def _passed(job: Job, now: datetime) -> bool:

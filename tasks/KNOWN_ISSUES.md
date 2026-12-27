@@ -14,3 +14,6 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - CV import has only been tested with synthetic CVs. Unusual layouts can put details in the wrong field, so the user must check the draft.
 - Scanned CVs are refused with an explanation; there is no text recognition for images.
 - Section headings are recognised in English only.
+- Match scores follow fixed English word lists. A skill, job title or requirement written in an unusual way can be missed; IT, finance, marketing and office roles are covered best.
+- An advert that says little gets a middling score, because unknown parts count half. The job page says so.
+- With 10,000 stored jobs, a changed profile takes over a minute to be reflected in every score.

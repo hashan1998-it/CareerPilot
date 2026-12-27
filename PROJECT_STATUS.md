@@ -1,23 +1,23 @@
 # Project status
-**Current phase: 04, job sources and discovery, complete (2026-12-27).** Next: Phase 05, matching, filters and eligibility, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 05, matching, filters and eligibility, complete (2026-12-27).** Next: Phase 06, the Codex adapter, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 05 from tasks/BACKLOG.md. Its scoring needs the saved profile and preferences.
+1. Phase 06 from tasks/BACKLOG.md. Re-read the Codex findings in the feasibility report first.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migration 0001 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, localhost request checks, launcher.
-- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule and app status), and light and dark themes. Saved Jobs, Applications, Documents and Interview Prep are placeholders that say so.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0003 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, localhost request checks, launcher.
+- `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule and app status), and light and dark themes. Saved Jobs, Applications, Documents and Interview Prep are placeholders that say so.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
 ## Implementation notes
 - The interface uses shadcn (Radix base, "nova" style), at the owner's request on 2026-12-27. Generated components are in `frontend/src/components/ui`; page-level pieces built from them are in `components/page.tsx`. Add more with `npx shadcn@latest add <name>` in `frontend`, then check `package.json`, because the installer can add packages back that were removed on purpose (`next-themes`, the Geist web font, `shadcn` itself).
 - Local edits to generated files: `sonner.tsx` has no `next-themes`; `select.tsx` passes the page's style nonce. Do not overwrite them.
 - The security policy still blocks inline styles, except those with the page's one-time nonce and sonner's fixed stylesheet, allowed by hash in `security.py`. Upgrading sonner needs a new hash; the browser tests fail until it is updated.
-- Dashboard definitions: new jobs are active, in Sri Lanka and first seen in the last 7 days; strong matches score 75 or more for the current profile and are not ineligible (provisional until Phase 05); reminders are overdue or due within 7 days.
+- Dashboard definitions: new jobs are active, in Sri Lanka and first seen in the last 7 days; strong matches are active, in Sri Lanka, score 75 or more and are not ineligible; reminders are overdue or due within 7 days.
 - CV import (`backend/careerpilot/profile`): `extract.py` reads text from PDF and DOCX with size, page and unpacked-size limits; `parse.py` proposes a draft with fixed rules, no AI. The file and the draft are never stored. Text the parser cannot place is shown to the user. Experience without dates is also left there instead of being guessed.
 - Profile version 0 means nothing is confirmed. The version rises only when facts change; an edit based on an old version is refused with 409. Later phases must use only this saved profile.
 - Importing over a saved profile replaces only the details the CV contains, and only after the user saves.
@@ -30,6 +30,12 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Two sources are merged only when company, title and place agree. Text from job sites is stored as plain text.
 - Tests use invented job sites (`backend/tests/feeds.py`) and never the internet. Set `CAREERPILOT_DISCOVERY=off` to start the app without checks. `python live_check.py` in `backend` reads the real sources once into a temporary database.
 - `tabs.tsx` has a local contrast fix (`text-muted-foreground`). Do not overwrite it.
+- Matching (`backend/careerpilot/matching`): `score.py` has the rules and weights, `skills.py` the skill names, `titles.py` the kinds of work, `places.py` countries and regions, `service.py` the background scoring. No AI. Raise `RULES_VERSION` whenever a rule or word list changes, so that saved scores are worked out again.
+- A part that cannot be judged gets half its points and is shown as unknown. Eligibility is separate from the score: only the country can pass or fail; age, gender, licence, visa and similar conditions are quoted for the user to judge.
+- Experience in another field does not count, related work counts half, and overlapping jobs count once.
+- Each open job has one saved score, tied to the profile, preferences, month and rules it was made from. Scoring happens outside the database lock, because holding it blocked the user from saving during a test with 10,000 jobs.
+- We Work Remotely labels jobs "Anywhere in the World" even when it lists the accepted countries. That list is now stored (`allowed_countries`) and decides eligibility. Jobs stored earlier get it at their next check, if still in the feed.
+- Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
 - Migrations are atomic, run with foreign keys off, and back up an existing database first. A database from a newer version is refused.
 - User data lives in `%LOCALAPPDATA%\CareerPilot`, outside the repository.
@@ -87,6 +93,17 @@ Phase 04, run on 2026-12-27:
 | `python live_check.py`, second run on the same database | The same 298 jobs, none added again |
 
 Live results by source: ITPro.lk 25, Dijital Team 33, IFS 32, Navitas 4, Q4 2, Bosch 1, INFUSE 2, FreeBalance 1, Remote OK 100, We Work Remotely 100. The two merged entries were one IFS vacancy posted twice with the same text and one repeated We Work Remotely entry. 28 Sri Lankan jobs were posted more than 45 days ago. Not observed live: a job closing, a site outage and a multi-day run; these are covered with invented sites only.
+
+Phase 05, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 9 checks passed, including backend, component and browser tests |
+| Trial on a copy of 298 real adverts with two invented candidates | The developer's top jobs were software roles and the accountant's were accounting roles |
+| Measurement with 10,000 jobs copied from those adverts | Lists took 72 to 121 ms; scoring everything took 74 s in the background; saving during scoring took 0.2 s |
+| `python live_check.py` | All 10 real sources succeeded, 298 jobs. 19 We Work Remotely jobs labelled "Anywhere in the World" had a country list, none with Sri Lanka |
+
+The rules were tuned on that same trial, so it does not prove accuracy for other professions or for the owner. No real candidate data was used. Screenshots were reviewed by eye; no screen reader was used.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

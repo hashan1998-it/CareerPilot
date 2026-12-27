@@ -116,6 +116,7 @@ class Job(Base):
     country: Mapped[str | None] = mapped_column(index=True)
     city: Mapped[str | None]
     location_text: Mapped[str | None]  # The source's own words, such as "US Only".
+    allowed_countries: Mapped[list[str] | None]  # Where applicants may be, if the source lists it.
     work_mode: Mapped[str] = mapped_column(default="unknown")
     employment_type: Mapped[str | None]
     salary_json: Mapped[dict[str, Any] | None]
@@ -166,6 +167,8 @@ class Match(Base):
     score: Mapped[float] = mapped_column(index=True)
     eligibility: Mapped[str] = mapped_column(default="unknown")
     explanation_json: Mapped[dict[str, Any]]
+    # Identifies the profile, preferences and rules that were used.
+    basis: Mapped[str] = mapped_column(default="", server_default="")
 
 
 class Analysis(Base):

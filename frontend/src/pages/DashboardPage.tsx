@@ -3,6 +3,7 @@ import { getDashboard, type SourceHealth } from "../api";
 import { EmptyState, Loaded, PageHeader, Section } from "../components/page";
 import { Badge } from "../components/ui/badge";
 import { useLoad } from "../useLoad";
+import { STRONG_SCORE } from "./jobs/format";
 
 export function DashboardPage() {
   const [state, retry] = useLoad(getDashboard);
@@ -15,9 +16,9 @@ export function DashboardPage() {
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Stat to="/jobs" label="New jobs" note="In Sri Lanka, last 7 days" value={data.new_jobs} />
               <Stat
-                to="/jobs"
+                to={`/jobs?min_score=${STRONG_SCORE}&hide_ineligible=true`}
                 label="Strong matches"
-                note="Score of 75 or more"
+                note={`In Sri Lanka, score of ${STRONG_SCORE} or more`}
                 value={data.strong_matches}
               />
               <Stat

@@ -14,6 +14,7 @@ from careerpilot.config import Config
 from careerpilot.db import make_engine, migrate
 from careerpilot.discovery.service import DiscoveryService
 from careerpilot.errors import install_error_handlers
+from careerpilot.matching.service import MatchingService
 from careerpilot.security import LocalOnlyMiddleware, content_security_policy
 
 API = "/api/v1"
@@ -24,14 +25,17 @@ NOT_BUILT = "<h1>CareerPilot</h1><p>The interface has not been built. Run setup.
 def create_app(config: Config) -> FastAPI:
     engine = make_engine(config.db_path)
     migrate(engine, config)
-    discovery = DiscoveryService(engine)
+    matching = MatchingService(engine)
+    discovery = DiscoveryService(engine, on_jobs_changed=matching.request)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        matching.start()
         if config.discovery:
             discovery.start()
         yield
         discovery.stop()
+        matching.stop()
         engine.dispose()
 
     app = FastAPI(
@@ -44,6 +48,7 @@ def create_app(config: Config) -> FastAPI:
     )
     app.state.engine = engine
     app.state.discovery = discovery
+    app.state.matching = matching
     app.add_middleware(LocalOnlyMiddleware, config=config)
     install_error_handlers(app)
     app.include_router(health.router, prefix=API)

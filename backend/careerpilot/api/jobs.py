@@ -3,9 +3,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from careerpilot.api.deps import SessionDep
@@ -14,7 +14,9 @@ from careerpilot.discovery.catalogue import MANUAL, info
 from careerpilot.discovery.ingest import ingest
 from careerpilot.discovery.records import SRI_LANKA, JobRecord, tidy, web_url
 from careerpilot.errors import AppError
-from careerpilot.models import Company, Job, JobSource, Source, utcnow
+from careerpilot.matching.score import Explanation
+from careerpilot.matching.service import pending
+from careerpilot.models import Company, Job, JobSource, Match, Source, utcnow
 
 router = APIRouter()
 WorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
@@ -26,6 +28,15 @@ class Listing(BaseModel):
     source: str
     name: str
     url: str | None
+
+
+class MatchSummary(BaseModel):
+    score: int
+    eligibility: Literal["pass", "fail", "unknown"]
+
+
+class MatchDetail(MatchSummary, Explanation):
+    pass
 
 
 class JobSummary(BaseModel):
@@ -46,15 +57,20 @@ class JobSummary(BaseModel):
     last_seen: datetime
     state: str
     listings: list[Listing]
+    match: MatchSummary | None
 
 
 class JobDetail(JobSummary):
     description: str | None
+    match: MatchDetail | None
+    scoring: bool  # A score is on its way.
 
 
 class JobPage(BaseModel):
     total: int
     items: list[JobSummary]
+    # Open jobs still waiting for a score. Null until a profile has been saved.
+    unscored: int | None
 
 
 def _listings(session: Session, job_ids: Sequence[int]) -> dict[int, list[Listing]]:
@@ -71,7 +87,7 @@ def _listings(session: Session, job_ids: Sequence[int]) -> dict[int, list[Listin
 
 
 def _fields(job: Job, company: str | None, listings: list[Listing]) -> dict[str, Any]:
-    names = set(JobSummary.model_fields) - {"company", "salary", "listings"}
+    names = set(JobSummary.model_fields) - {"company", "salary", "listings", "match"}
     values = {name: getattr(job, name) for name in names}
     return values | {"company": company, "salary": job.salary_json, "listings": listings}
 
@@ -83,14 +99,17 @@ def list_jobs(
     country: Literal["sri_lanka", "other"] = "sri_lanka",
     work_mode: WorkMode | None = None,
     source: Annotated[str | None, Query(max_length=100)] = None,
-    sort: Literal["posted", "found"] = "posted",
+    min_score: Annotated[int, Query(ge=0, le=100)] = 0,
+    hide_ineligible: bool = False,
+    sort: Literal["match", "posted", "found"] = "match",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> JobPage:
     """Open vacancies. "other" holds every job that is not stated to be in Sri Lanka."""
     query = (
-        select(Job, Company.name)
+        select(Job, Company.name, Match.score, Match.eligibility)
         .outerjoin(Company, Company.id == Job.company_id)
+        .outerjoin(Match, Match.job_id == Job.id)
         .where(Job.state == "active", or_(Job.expires_at.is_(None), Job.expires_at > utcnow()))
         .where(
             Job.country == SRI_LANKA
@@ -106,18 +125,32 @@ def list_jobs(
     if source:
         listed = select(JobSource.job_id).join(Source, Source.id == JobSource.source_id)
         query = query.where(Job.id.in_(listed.where(Source.key == source)))
-    order = func.coalesce(Job.published_at, Job.first_seen) if sort == "posted" else Job.first_seen
+    if min_score:
+        query = query.where(Match.score >= min_score)
+    if hide_ineligible:
+        query = query.where(or_(Match.eligibility.is_(None), Match.eligibility != "fail"))
+    posted = func.coalesce(Job.published_at, Job.first_seen)
+    order: list[Any] = [Job.first_seen if sort == "found" else posted]
+    if sort == "match":
+        # Jobs the user cannot apply for go last, whatever their score.
+        order = [case((Match.eligibility == "fail", 0), else_=1), Match.score, *order]
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = session.execute(
-        query.order_by(order.desc(), Job.id.desc()).limit(limit).offset(offset)
+        query.order_by(*(column.desc() for column in order), Job.id.desc())
+        .limit(limit)
+        .offset(offset)
     ).all()
-    listings = _listings(session, [job.id for job, _ in rows])
+    listings = _listings(session, [row[0].id for row in rows])
     return JobPage(
         total=total,
         items=[
-            JobSummary.model_validate(_fields(job, company, listings[job.id]))
-            for job, company in rows
+            JobSummary.model_validate(
+                _fields(job, company, listings[job.id])
+                | {"match": None if score is None else {"score": score, "eligibility": state}}
+            )
+            for job, company, score, state in rows
         ],
+        unscored=pending(session),
     )
 
 
@@ -128,7 +161,12 @@ def read_job(job_id: int, session: SessionDep) -> JobDetail:
         raise AppError(404, "not_found", "This job does not exist.")
     company = session.get(Company, job.company_id) if job.company_id else None
     values = _fields(job, company.name if company else None, _listings(session, [job.id])[job.id])
-    return JobDetail.model_validate(values | {"description": job.description})
+    row = session.scalar(select(Match).where(Match.job_id == job.id))
+    match = row and {"score": row.score, "eligibility": row.eligibility, **row.explanation_json}
+    scoring = row is None and job.state == "active" and pending(session) is not None
+    return JobDetail.model_validate(
+        values | {"description": job.description, "match": match, "scoring": scoring}
+    )
 
 
 def _web_address(value: str) -> str:
@@ -163,7 +201,7 @@ class Imported(BaseModel):
 
 
 @router.post("/jobs/import")
-def import_job(body: ManualJob, session: SessionDep) -> Imported:
+def import_job(body: ManualJob, request: Request, session: SessionDep) -> Imported:
     begin_write(session)
     source = session.scalars(select(Source).where(Source.key == MANUAL)).one()
     is_local = body.country.casefold() == SRI_LANKA.casefold()
@@ -178,4 +216,5 @@ def import_job(body: ManualJob, session: SessionDep) -> Imported:
     )
     job, result = ingest(session, source, record)
     session.commit()
+    request.app.state.matching.request()
     return Imported(id=job.id, created=result == "added")

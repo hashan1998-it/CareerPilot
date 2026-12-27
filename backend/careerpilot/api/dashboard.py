@@ -7,12 +7,12 @@ from sqlalchemy import func, select
 from careerpilot.api.deps import SessionDep
 from careerpilot.discovery.catalogue import MANUAL, ORDER, info
 from careerpilot.discovery.records import SRI_LANKA
+from careerpilot.matching.service import STRONG_SCORE
 from careerpilot.models import (
     Application,
     DiscoveryRun,
     Job,
     Match,
-    Profile,
     Reminder,
     Source,
     utcnow,
@@ -20,7 +20,6 @@ from careerpilot.models import (
 
 router = APIRouter()
 
-STRONG_MATCH_SCORE = 75  # Provisional until matching is built and tuned in Phase 05.
 WINDOW = timedelta(days=7)
 ACTIVE_STATUSES = ("preparing", "applied", "screening", "assessment", "interview", "offer")
 
@@ -43,7 +42,7 @@ class Dashboard(BaseModel):
 
 @router.get("/dashboard")
 def dashboard(session: SessionDep) -> Dashboard:
-    """New jobs are in Sri Lanka, from the last 7 days. Reminders are due by 7 days from now."""
+    """Jobs are in Sri Lanka, new ones from the last 7 days. Reminders are due within 7 days."""
     now = utcnow()
 
     new_jobs = select(func.count(Job.id)).where(
@@ -54,9 +53,9 @@ def dashboard(session: SessionDep) -> Dashboard:
         .join(Job, Job.id == Match.job_id)
         .where(
             Job.state == "active",
-            Match.score >= STRONG_MATCH_SCORE,
+            Match.score >= STRONG_SCORE,
             Match.eligibility != "fail",
-            Match.profile_version == select(func.max(Profile.version)).scalar_subquery(),
+            Job.country == SRI_LANKA,
         )
     )
     active_applications = select(func.count(Application.id)).where(

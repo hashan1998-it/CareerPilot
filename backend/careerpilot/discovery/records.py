@@ -26,6 +26,7 @@ class JobRecord:
     country: str | None = None
     city: str | None = None
     location_text: str | None = None
+    allowed_countries: tuple[str, ...] | None = None
     work_mode: str = "unknown"
     employment_type: str | None = None
     salary: dict[str, Any] | None = None
@@ -40,35 +41,15 @@ class JobRecord:
     def content_hash(self) -> str:
         parts = (
             self.title, self.company, self.description, self.country, self.city,
-            self.location_text, self.work_mode, self.employment_type, self.salary,
-            self.published_at, self.expires_at,
+            self.location_text, self.allowed_countries, self.work_mode, self.employment_type,
+            self.salary, self.published_at, self.expires_at,
         )  # fmt: skip
         return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()
 
 
 class _Text(HTMLParser):
     BLOCKS = frozenset(
-        [
-            "p",
-            "div",
-            "ul",
-            "ol",
-            "li",
-            "br",
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "h5",
-            "h6",
-            "tr",
-            "table",
-            "section",
-            "article",
-            "header",
-            "footer",
-            "hr",
-        ]
+        "p,div,ul,ol,li,br,h1,h2,h3,h4,h5,h6,tr,table,section,article,header,footer,hr".split(",")
     )
     HIDDEN = frozenset({"script", "style", "template", "noscript"})
 

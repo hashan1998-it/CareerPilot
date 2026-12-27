@@ -6,6 +6,7 @@ PC was off or asleep are made up for at the next start, and a changed interval a
 
 import logging
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, func, select, update
@@ -38,8 +39,9 @@ def next_check(run: DiscoveryRun | None, interval: timedelta) -> datetime | None
 
 
 class DiscoveryService:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, on_jobs_changed: Callable[[], None]) -> None:
         self.engine = engine
+        self._on_jobs_changed = on_jobs_changed
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._lock = threading.Lock()
@@ -183,4 +185,5 @@ class DiscoveryService:
                 run.status, run.error, run.ended_at = status, error, utcnow()
                 run.found, run.added = found, added
                 session.commit()
+                self._on_jobs_changed()
             log.info("Source %s %s: %d found, %d new", details.name, status, found, added)

@@ -6,12 +6,15 @@ import { Loaded, PageHeader, Section } from "../../components/page";
 import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { useLoad } from "../../useLoad";
+import { MatchSection } from "./MatchSection";
 import { date, isOld, MODES, place, salary } from "./format";
+
+const isScoring = (job: JobDetail) => job.scoring;
 
 export function JobPage() {
   const { id = "" } = useParams();
   const load = useCallback((signal: AbortSignal) => getJob(id, signal), [id]);
-  const [state, retry] = useLoad(load);
+  const [state, retry] = useLoad(load, isScoring);
   const navigate = useNavigate();
   const { key } = useLocation();
   const job = state.status === "ready" ? state.data : null;
@@ -82,6 +85,7 @@ function Details({ job }: { job: JobDetail }) {
           </div>
         )}
       </Section>
+      <MatchSection job={job} />
       <Section title="Description">
         <p className="max-w-prose text-sm leading-relaxed wrap-anywhere whitespace-pre-line">
           {job.description ?? "The source gave no description. Open the original listing instead."}
