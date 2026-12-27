@@ -8,6 +8,7 @@ You need [uv](https://docs.astral.sh/uv/) and Node.js 22.12 or newer (24 or 26 a
 
 1. Run `setup.cmd` once, and again after each update.
 2. Run `start.cmd`. CareerPilot opens at http://127.0.0.1:8765.
+   After an update, close the CareerPilot window first, then run `setup.cmd` and `start.cmd`.
 3. Press Ctrl+C in the window to stop it.
 
 ## Your data

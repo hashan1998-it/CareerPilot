@@ -48,6 +48,7 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Codex has no stable error codes in its output, so quota and sign-in problems are recognised by their wording.
 - Tests use `tests/fake_ai.py` (a stand-in for the provider) and `tests/fake_codex.py` (a stand-in for the program). They never start the real Codex.
 - The web client for job sources is created on first use; loading its certificates had slowed every start of the app.
+- `/health` states a `build`, a fingerprint of the Python code. The launcher compares it, so an older copy that is still running is reported instead of reopened. The owner hit this on 2026-12-27.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
 - Migrations are atomic, run with foreign keys off, and back up an existing database first. A database from a newer version is refused.

@@ -5,8 +5,10 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -85,6 +87,27 @@ def test_data_survives_a_crash_and_only_one_copy_runs(launch):
     third = start()
     wait_until_healthy(third, port)
     assert call(port, "/settings") == settings
+
+
+def test_an_older_copy_is_not_mistaken_for_this_one(launch):
+    start, port = launch
+
+    class OldCopy(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"app": "careerpilot", "version": "0.1.0", "status": "ok"}')
+
+        def log_message(self, *_args):
+            pass
+
+    with HTTPServer(("127.0.0.1", port), OldCopy) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        process = start()
+        output = process.communicate(timeout=20)[0]
+        server.shutdown()
+    assert process.returncode == 1
+    assert "older copy of CareerPilot is still running" in output
 
 
 def test_port_used_by_another_program_is_explained(launch):

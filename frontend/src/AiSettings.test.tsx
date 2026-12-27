@@ -107,6 +107,15 @@ test("a running test is picked up after a reload and can be cancelled", async ()
   );
 });
 
+test("an older running copy is recognised", async () => {
+  replies["GET /ai/status"] = {
+    status: 404,
+    body: { code: "not_found", message: "There is nothing at this address.", details: null },
+  };
+  const section = await open();
+  expect(await section.findByText(/Close its window, then start it again/)).toBeVisible();
+});
+
 test("problems are explained", async () => {
   const failed = { ...TASK, status: "failed", error: "Your Codex usage limit has been reached." };
   replies["GET /ai/status"] = {

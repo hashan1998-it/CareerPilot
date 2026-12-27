@@ -1,5 +1,6 @@
 """Startup configuration. User-editable preferences live in the database instead."""
 
+import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -7,6 +8,16 @@ from pathlib import Path
 HOST = "127.0.0.1"  # Localhost only by design, so this is deliberately not configurable.
 DEFAULT_PORT = 8765
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _build() -> str:
+    code = hashlib.sha256()
+    for file in sorted(Path(__file__).parent.rglob("*.py")):
+        code.update(file.read_bytes())
+    return code.hexdigest()[:12]
+
+
+BUILD = _build()  # Tells a running copy apart from the code that is installed now.
 
 
 def _default_data_dir() -> Path:

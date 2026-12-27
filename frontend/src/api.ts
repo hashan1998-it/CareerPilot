@@ -271,6 +271,8 @@ function fieldErrors(details: unknown): FieldErrors {
   );
 }
 
+const NO_ADDRESS = "There is nothing at this address.";
+
 async function request<T>(path: string, init: RequestInit = {}, accept: number[] = []): Promise<T> {
   let response: Response;
   try {
@@ -286,6 +288,12 @@ async function request<T>(path: string, init: RequestInit = {}, accept: number[]
     throw new ApiError("CareerPilot sent a reply that could not be read.");
   }
   if (!response.ok && !accept.includes(response.status)) {
+    if (response.status === 404 && (body as { message?: unknown })?.message === NO_ADDRESS) {
+      // This page asks for something the running program does not know yet.
+      throw new ApiError(
+        "CareerPilot was updated while it was running. Close its window, then start it again.",
+      );
+    }
     const { message, details } = (body ?? {}) as { message?: unknown; details?: unknown };
     throw new ApiError(
       typeof message === "string" ? message : "Something went wrong.",

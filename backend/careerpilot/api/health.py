@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from careerpilot.config import BUILD
 from careerpilot.db import current_revision
 
 router = APIRouter()
@@ -13,6 +14,7 @@ router = APIRouter()
 class Health(BaseModel):
     app: Literal["careerpilot"] = "careerpilot"
     version: str
+    build: str
     status: Literal["ok", "degraded"]
     database: Literal["ok", "unavailable"]
     schema_revision: str | None
@@ -29,6 +31,12 @@ def health(request: Request, response: Response) -> Health:
     except SQLAlchemyError:
         response.status_code = 503
         return Health(
-            version=version, status="degraded", database="unavailable", schema_revision=None
+            version=version,
+            build=BUILD,
+            status="degraded",
+            database="unavailable",
+            schema_revision=None,
         )
-    return Health(version=version, status="ok", database="ok", schema_revision=revision)
+    return Health(
+        version=version, build=BUILD, status="ok", database="ok", schema_revision=revision
+    )

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from careerpilot.app import create_app
-from careerpilot.config import Config
+from careerpilot.config import BUILD, Config
 
 SETTINGS = {
     "theme": "dark",
@@ -27,6 +27,7 @@ def test_health_reports_database_and_schema(client):
     assert response.json() == {
         "app": "careerpilot",
         "version": "0.1.0",
+        "build": BUILD,
         "status": "ok",
         "database": "ok",
         "schema_revision": "0004",

@@ -28,3 +28,6 @@ Add the locked-down Codex adapter, a queue with cancellation, reuse of answers a
 
 ## Phase 07 reports (2026-12-27)
 Add the job report and the company report as tabs on the job page, with quoted evidence that is checked against the advert and the profile.
+
+## Fix: older running copy (2026-12-27)
+Starting CareerPilot while an older copy runs now says so instead of opening the old one, and pages explain that a restart is needed.

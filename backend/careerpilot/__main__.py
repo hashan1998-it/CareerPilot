@@ -14,17 +14,20 @@ from logging.handlers import RotatingFileHandler
 import uvicorn
 
 from careerpilot.app import create_app
-from careerpilot.config import HOST, Config
+from careerpilot.config import BUILD, HOST, Config
 from careerpilot.db import DatabaseVersionError
 
 
-def already_running(config: Config) -> bool:
+def running_build(config: Config) -> str | None:
+    """None when CareerPilot is not running. Older copies do not state their build."""
     try:
         with urllib.request.urlopen(f"{config.url}/api/v1/health", timeout=2) as response:  # noqa: S310
             body = json.load(response)
     except (OSError, ValueError):
-        return False
-    return isinstance(body, dict) and body.get("app") == "careerpilot"
+        return None
+    if not isinstance(body, dict) or body.get("app") != "careerpilot":
+        return None
+    return str(body.get("build", "older"))
 
 
 def reserve_port(config: Config) -> socket.socket | None:
@@ -55,7 +58,7 @@ def configure_logging(config: Config) -> None:
 
 def open_when_ready(config: Config) -> None:
     for _ in range(60):
-        if already_running(config):
+        if running_build(config):
             webbrowser.open(config.url)
             return
         time.sleep(0.25)
@@ -73,7 +76,15 @@ def main() -> int:
 
     sock = reserve_port(config)
     if sock is None:
-        if already_running(config):
+        build = running_build(config)
+        if build and build != BUILD:
+            print(
+                "An older copy of CareerPilot is still running. Close its window, "
+                "then start CareerPilot again.",
+                file=sys.stderr,
+            )
+            return 1
+        if build:
             print(f"CareerPilot is already running at {config.url}")
             if not args.no_browser:
                 webbrowser.open(config.url)
