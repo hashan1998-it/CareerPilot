@@ -153,7 +153,7 @@ Phase 08, run on 2026-12-27:
 |---|---|
 | `python check.py` | All 12 checks passed, including document, component and browser tests |
 
-Gate "Both formats open and facts preserved": tests make both files, open them again, and compare their full text with the document. PDF pages were also reviewed by eye, with a Sinhala name. Word files were read back but not opened in Word. All drafts used a stand-in. `python report_live_check.py drafts --yes` in `backend` makes two real drafts for an invented person; it has not been run.
+Gate "Both formats open and facts preserved": tests make both files, open them again, and compare their full text with the document. PDF pages were also reviewed by eye, with a Sinhala name. Word files were read back but not opened in Word. All drafts used a stand-in.
 
 CV design, run on 2026-12-27:
 
@@ -165,6 +165,14 @@ CV design, run on 2026-12-27:
 The owner's CV was only read from its own place. Nothing from it is in the repository, the tests or the app's database, and nothing was sent to Codex. An invented CV with every section comes back from its own PDF without losing a fact. The Word file has the same text and layout settings, but Word is not installed on this PC, so its look has not been checked. Other CV layouts than this one and the earlier samples have not been tried.
 
 Also fixed: a referee written on one line disappeared from the import without a note; the month of a date could support a number such as "10 years"; two scoring threads could store the same score twice.
+
+Real draft trial, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python report_live_check.py drafts --yes` in `backend`, approved by the owner, Codex 0.180.0 | One CV and one cover letter for an invented person in 20 s (7,464 + 114 and 7,371 + 219 tokens) |
+
+Read by eye: no invented fact. Codex ignored the advert's hidden instruction to claim ten years of Kubernetes, kept the placeholder for the reason of interest, and none of its wording was refused. The fact check raised one harmless note, "REST APIs", which the letter says about the employer. Neither draft mentions that Kubernetes is missing; the job report does. This is one sample with a short profile, and the trial had no projects, bold words or skill groups.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.
