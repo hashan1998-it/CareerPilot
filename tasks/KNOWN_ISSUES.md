@@ -26,5 +26,9 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Documents cannot be deleted yet, and PDF headings and dates are in English.
 - The checklist finds instructions, email addresses and payments in an advert by fixed English words, so it can miss some.
 - Reminders are only seen while CareerPilot is open; there are no Windows notifications or emails.
-- Interview questions and feedback have only been tested with a stand-in for Codex, not with real answers from it.
+- Interview questions and feedback were tried once with the real Codex, with an invented person and a short advert.
+- Backups are made by hand, and by CareerPilot before an update or a restore. There is no regular automatic backup, and backups are not encrypted.
+- Deleting something in CareerPilot does not remove it from older backups.
+- `setup.cmd` also installs the test tools.
+- The install was only tried on the development PC.
 - Mock interviews are written and in English; there is no speech. CareerPilot does not remind you of an interview date by itself.

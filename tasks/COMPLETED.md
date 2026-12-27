@@ -10,3 +10,4 @@
 - Phase 08: CVs and cover letters with versions, fact check, preview, PDF and Word, 2026-12-27.
 - Phase 09: apply checklist, status tracking with history, notes, reminders, saved jobs and board, 2026-12-27.
 - Phase 10: interview dates, prepared questions, written mock interviews and feedback, 2026-12-27.
+- Phase 11: backups and restore, security review, journey test and install guide built, 2026-12-27. Owner acceptance is open.

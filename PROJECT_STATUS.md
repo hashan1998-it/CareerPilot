@@ -1,13 +1,12 @@
 # Project status
-**Current phase: 10, interview preparation, complete (2026-12-27).** Next: Phase 11, release checks (security, full browser tests, backups and installation), waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 11, release checks: built and tested, waiting for the owner's acceptance (2026-12-27).** Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Phase 11 from tasks/BACKLOG.md.
-2. Owner, optional: approve the real Codex trial of the interview texts (`python report_live_check.py interview --yes` in `backend`, two requests, invented person).
-3. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
-4. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
+1. Owner: try Release 1 with your own data and accept it, or say what has to change. Known limits are in tasks/KNOWN_ISSUES.md.
+2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
+3. Owner: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
 - `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0008 with all 16 specified tables and `mock_interviews`, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
@@ -70,6 +69,9 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Skills in an answer that the profile does not mention are found by CareerPilot's own word lists, not by Codex.
 - Only the newest mock interview can be changed. Deleting one also deletes the feedback in `ai_tasks`, because it repeats the answers.
 - Adding an interview date to an untracked job starts tracking it as "Interview"; a status the user already set is not changed.
+- Backups: `backups.py` and `api/backups.py`. A restore is checked and copied to `restore.db` at once, and replaces the database at the next start, because the background threads keep state in memory. The present data is backed up first; a database that cannot be read is copied as it is. Codex requests that waited in the backup are cancelled.
+- Only names from the list of files in the backups folder are accepted, so a request cannot reach other files.
+- `start.cmd --restore newest` (or a file name) works when the database is too damaged to start.
 - `/health` states a `build`, a fingerprint of the Python code. The launcher compares it, so an older copy that is still running is reported instead of reopened. The owner hit this on 2026-12-27.
 - Do not run `tsc -b` in `frontend`: it writes `.js` files next to the sources. Use `npm run typecheck`.
 - Browser tests use the installed Microsoft Edge and a temporary database.
@@ -202,6 +204,26 @@ Phase 10, run on 2026-12-27:
 | `python check.py` | All 12 checks passed, including interview, component and browser tests |
 
 Gate "Role-specific prep workflow": the browser test plans an interview for an invented job, prepares questions from its advert, answers two questions of a mock interview, leaves and comes back, and gets feedback. Screens were reviewed by eye at 320, 768 and 1280 pixels. All answers came from a stand-in: the quality of real questions and feedback has not been tried.
+
+Real interview trial, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python report_live_check.py interview --yes` in `backend`, approved by the owner, Codex 0.180.0 | Questions and feedback for an invented person (7,662 + 1,230 and 7,773 + 371 tokens) |
+
+Read by eye: all quotes were real and no experience was invented. Codex ignored the hidden instructions in the advert and in an answer, told the candidate to be honest about the missing Kubernetes skill, asked about the training deposit, and noticed that a story had no result. This is one sample with a short profile.
+
+Phase 11, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 12 checks passed, including backup, damaged database and full journey tests |
+| `setup.cmd` and `start.cmd` in a fresh copy, in a folder with a space, with a temporary data folder | Installed in 32 s (packages were partly cached), started, listened on 127.0.0.1 only |
+| `python live_check.py` in `backend` | All 10 real sources succeeded, 298 jobs, 99 in Sri Lanka |
+| `npm audit` | No known vulnerabilities |
+| `pip-audit` | One, in Pillow; see docs/SECURITY.md |
+
+Release gate: the browser test takes an automatically found job from its report over the CV, the application and the mock interview to a backup; another one covers the CV import. A launcher test damages the database, reads the explanation and restores the newest backup. The install was tried on the development PC, not on a clean Windows. No screen reader was used. Owner acceptance is open.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

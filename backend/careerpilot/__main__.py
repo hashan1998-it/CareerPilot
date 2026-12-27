@@ -12,8 +12,10 @@ import webbrowser
 from logging.handlers import RotatingFileHandler
 
 import uvicorn
+from sqlalchemy.exc import DatabaseError
 
 from careerpilot.app import create_app
+from careerpilot.backups import BackupError, list_backups, prepare_restore
 from careerpilot.config import BUILD, HOST, Config
 from careerpilot.db import DatabaseVersionError
 
@@ -67,6 +69,11 @@ def open_when_ready(config: Config) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="careerpilot", description="Start CareerPilot.")
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    parser.add_argument(
+        "--restore",
+        metavar="NAME",
+        help="replace the data with this backup, or with the newest one: --restore newest",
+    )
     args = parser.parse_args()
     try:
         config = Config.from_env()
@@ -84,6 +91,9 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        if build and args.restore:
+            print("Close the CareerPilot window first, then restore again.", file=sys.stderr)
+            return 1
         if build:
             print(f"CareerPilot is already running at {config.url}")
             if not args.no_browser:
@@ -99,9 +109,21 @@ def main() -> int:
     configure_logging(config)
     print(f"CareerPilot is starting at {config.url} (press Ctrl+C to stop)", flush=True)
     try:
+        if args.restore:
+            _restore(config, args.restore)
         app = create_app(config)
-    except DatabaseVersionError as exc:
+    except (BackupError, DatabaseVersionError) as exc:
         print(exc, file=sys.stderr)
+        return 1
+    except DatabaseError as exc:
+        logging.getLogger(__name__).error("The database cannot be used: %s", type(exc.orig))
+        print(
+            "The database cannot be read. It may be damaged, or another program is using it. "
+            "Restart your PC and try again.\n"
+            "To go back to your newest backup, run: start.cmd --restore newest\n"
+            "The database as it is now is kept in the backups folder.",
+            file=sys.stderr,
+        )
         return 1
     if not args.no_browser:
         threading.Thread(target=open_when_ready, args=(config,), daemon=True).start()
@@ -113,6 +135,17 @@ def main() -> int:
     except KeyboardInterrupt:  # Raised again by Uvicorn after it has shut down properly.
         print("CareerPilot has stopped.", flush=True)
     return 0 if server.started else 1
+
+
+def _restore(config: Config, name: str) -> None:
+    if name == "newest":
+        # A copy of a damaged database is not a backup to go back to.
+        usable = [backup.name for backup in list_backups(config) if backup.reason != "damaged"]
+        if not usable:
+            raise BackupError(f"There are no backups in {config.backup_dir}")
+        name = usable[0]
+    prepare_restore(config, name)
+    print(f"Restoring {name}", flush=True)
 
 
 def _drop_tracebacks(record: logging.LogRecord) -> bool:

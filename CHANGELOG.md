@@ -47,3 +47,6 @@ Add saved jobs, a checklist for applying to each job, status tracking with histo
 
 ## Phase 10 interview preparation (2026-12-27)
 Add interview dates, likely questions and story prompts for each job, written mock interviews with feedback, and the Interview Prep page. General questions and practice work without Codex. The database moves to version 0008 after an automatic backup.
+
+## Phase 11 release checks (2026-12-27)
+Add backups in Settings: make, restore and delete them. A restore takes place at the next start and keeps the present data as a backup. `start.cmd --restore newest` helps when the database is damaged. Add the install and recovery guide, the security review and a browser test of the whole journey.

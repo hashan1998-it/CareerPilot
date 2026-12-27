@@ -58,11 +58,16 @@ def backup_database(db_path: Path, backup_dir: Path, label: str) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir / f"careerpilot-{label}-{stamp}.db"
-    with closing(sqlite3.connect(db_path)) as src, closing(sqlite3.connect(target)) as dst:
-        src.backup(dst)
-        result = dst.execute("PRAGMA integrity_check").fetchone()[0]
-    if result != "ok":
-        raise RuntimeError(f"Backup failed its integrity check: {target}")
+    unfinished = target.with_suffix(".part")  # So that half a copy never looks like a backup.
+    try:
+        with closing(sqlite3.connect(db_path)) as src, closing(sqlite3.connect(unfinished)) as dst:
+            src.backup(dst)
+            result = dst.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            raise RuntimeError("The backup failed its integrity check.")
+        unfinished.replace(target)
+    finally:
+        unfinished.unlink(missing_ok=True)
     return target
 
 

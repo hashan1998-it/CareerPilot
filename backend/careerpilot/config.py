@@ -56,6 +56,11 @@ class Config:
         return self.data_dir / "backups"
 
     @property
+    def restore_path(self) -> Path:
+        """A checked copy of a backup that replaces the database at the next start."""
+        return self.data_dir / "restore.db"
+
+    @property
     def log_dir(self) -> Path:
         return self.data_dir / "logs"
 

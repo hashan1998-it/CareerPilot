@@ -481,6 +481,22 @@ export interface InterviewOverview {
   }[];
 }
 
+export interface Backup {
+  name: string;
+  /** "update" and "restore" were made by CareerPilot before it did that. */
+  reason: "manual" | "update" | "restore" | "damaged" | "other";
+  created_at: string;
+  size: number;
+}
+
+export interface Backups {
+  folder: string;
+  /** It takes place at the next start. */
+  restore_pending: boolean;
+  /** Newest first. */
+  backups: Backup[];
+}
+
 export interface AiStatus {
   enabled: boolean;
   ready: boolean;
@@ -636,6 +652,14 @@ export const askFeedback = (id: number) =>
   send<Task>("POST", `/mock-interviews/${id}/feedback`, {});
 export const removeMock = (id: number) =>
   request<void>(`/mock-interviews/${id}`, { method: "DELETE" });
+
+export const getBackups = (signal: AbortSignal) => request<Backups>("/backups", { signal });
+export const createBackup = () => send<Backups>("POST", "/backups", {});
+export const removeBackup = (name: string) =>
+  request<Backups>(`/backups/${encodeURIComponent(name)}`, { method: "DELETE" });
+export const restoreBackup = (name: string) =>
+  send<Backups>("POST", `/backups/${encodeURIComponent(name)}/restore`, {});
+export const cancelRestore = () => request<Backups>("/restore", { method: "DELETE" });
 
 export const getTask = (id: number, signal: AbortSignal) =>
   request<Task>(`/tasks/${id}`, { signal });

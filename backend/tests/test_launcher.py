@@ -46,14 +46,23 @@ def launch(tmp_path):
         process.communicate()
 
 
-def call(port, path, body=None):
+def call(port, path, body=None, method=None):
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/v1{path}", data=data,
-        method="PUT" if data else "GET", headers={"Content-Type": "application/json"},
+        method=method or ("PUT" if data else "GET"), headers={"Content-Type": "application/json"},
     )  # fmt: skip
     with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
         return json.load(response)
+
+
+def delete_when_free(file):
+    for _ in range(40):  # Windows closes the files of a killed program a moment later.
+        try:
+            return file.unlink()
+        except PermissionError:
+            time.sleep(0.25)
+    raise AssertionError(f"{file.name} is still in use")
 
 
 def wait_until_healthy(process, port):
@@ -152,3 +161,29 @@ def test_config_defaults(monkeypatch, tmp_path):
     assert config.data_dir == tmp_path / "CareerPilot"
     assert config.url == "http://127.0.0.1:8765"
     assert config.dev_origins == frozenset()
+
+
+def test_a_damaged_database_is_explained_and_the_newest_backup_restored(launch, tmp_path):
+    start, port = launch
+    settings = {"theme": "dark", "discovery_interval_hours": 12}
+    process = start()
+    wait_until_healthy(process, port)
+    call(port, "/settings", settings)
+    call(port, "/backups", method="POST")
+    refused = start(["-m", "careerpilot", "--restore", "newest"])
+    assert "Close the CareerPilot window first" in refused.communicate(timeout=20)[0]
+    process.kill()
+    process.wait(10)
+
+    data = tmp_path / "data with space"
+    for file in data.glob("careerpilot.db*"):
+        delete_when_free(file)
+    (data / "careerpilot.db").write_bytes(b"damaged" * 1000)
+    broken = start()
+    output = broken.communicate(timeout=20)[0]
+    assert broken.returncode == 1
+    assert "start.cmd --restore newest" in output
+    assert "Traceback" not in output
+
+    wait_until_healthy(start(["-m", "careerpilot", "--restore", "newest"]), port)
+    assert call(port, "/settings")["theme"] == "dark"

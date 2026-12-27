@@ -13,6 +13,7 @@ import {
 } from "../components/ui/select";
 import { useLoad } from "../useLoad";
 import { AiSettings } from "./AiSettings";
+import { BackupSettings } from "./BackupSettings";
 import { JobSourceSettings } from "./JobSourceSettings";
 
 export function SettingsPage() {
@@ -25,6 +26,7 @@ export function SettingsPage() {
         <Loaded state={settings} retry={retrySettings}>
           {(data) => <SavedSettings initial={data} />}
         </Loaded>
+        <BackupSettings />
         <Section title="App status">
           <Loaded state={health} retry={retryHealth}>
             {(data) => (

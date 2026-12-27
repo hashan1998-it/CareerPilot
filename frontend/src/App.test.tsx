@@ -44,6 +44,7 @@ beforeEach(() => {
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   replies = {
+    "GET /backups": { body: { folder: "synthetic", restore_pending: false, backups: [] } },
     "GET /health": { body: health },
     "GET /dashboard": { body: dashboard },
     "GET /settings": { body: settings },
