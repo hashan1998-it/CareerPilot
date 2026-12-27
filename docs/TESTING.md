@@ -1,0 +1,4 @@
+# Quality gates
+Pytest unit/integration; Vitest component tests; Playwright end-to-end with synthetic fixtures. Test parsing, unknown fields, deduplication, scheduling/restart, eligibility, score explanations, quota errors, malicious job text, export validity, status history, backup/restore, localhost restrictions and path/URL validation. Mock external calls by default; opt-in live connector tests with evidence and no paid requests. Validate PDF and DOCX open correctly and contain equivalent facts. Run lint, typecheck, tests and production build; record commands and actual outcomes. No milestone complete with unresolved critical defects.
+
+Claude Code runs the quality gates. Mock Codex by default, including quota exhaustion, malformed JSON, cancellation and unavailable authentication. Verify that the finished application does not require Claude Code. Record live smoke tests separately from mocks.

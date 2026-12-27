@@ -1,0 +1,2 @@
+# Proposed design system
+Desktop-first professional neutral interface; light/dark themes, restrained blue accent, system sans-serif, 4px spacing scale, 8px radius, clear focus indicators. Use semantic colors only for meaningful status; never rely on color alone. Reusable buttons, tables, filters, tabs, dialogs, forms, toasts, task indicators and document previews. Aim WCAG 2.2 AA contrast and keyboard accessibility. Visual choices are provisional; no Figma dependency.
