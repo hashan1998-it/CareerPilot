@@ -303,13 +303,21 @@ export interface Letter {
   closing: string;
 }
 
+export interface Term {
+  term: string;
+  /** In the same words, or as a known skill. */
+  in_cv: boolean;
+  /** Otherwise the passage of the CV that says it in other words. */
+  proof?: string | null;
+}
+
 interface DocumentBase extends DocumentRow {
   /** For a CV drafted by Codex: what it reworded, how much was not used, and more help. */
   changes: {
     reworded: { place: string; before: string; after: string }[];
     refused: number;
     /** What matters most in the advert. Older drafts do not have it. */
-    terms?: { term: string; in_cv: boolean }[];
+    terms?: Term[];
     /** Facts that only the user knows and that would make a line stronger. */
     questions?: { place: string; line: string; question: string }[];
   } | null;

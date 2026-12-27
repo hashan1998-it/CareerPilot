@@ -24,6 +24,7 @@ from careerpilot.ai.reports import (
     more_facts,
     quoted,
     saved_profile,
+    strings,
     tokens,
 )
 from careerpilot.documents.content import letter
@@ -138,8 +139,13 @@ class Ask(Output):
     question: str
 
 
+class Term(Output):
+    term: str
+    profile_quote: str | None
+
+
 class CvDraft(Output):
-    terms: list[str]
+    terms: list[Term]
     title: str
     focus: list[str]
     summary: str
@@ -155,7 +161,10 @@ looks at it for ten seconds sees why this person fits. Every fact must stay the 
 Work in this order:
 1. terms: read the advert first. List the eight to twelve things that decide who gets an \
 interview, the most important first: skills, tools, duties, qualifications. Copy each one exactly \
-from the advert, in one to four words. Leave out general phrases such as "team player".
+from the advert, in one to four words. Leave out general phrases such as "team player". \
+profile_quote: a short passage copied exactly from one candidate field that proves it, also when \
+it says so in other words, such as a BSc for a bachelor's degree. Null if nothing proves it; \
+related is not enough.
 2. Find the strongest proof for each term in candidate. Put it where it is read first.
 3. Write:
 - title: one of the candidate's own job titles, or the title in their headline, whichever is \
@@ -174,7 +183,8 @@ start. One idea in each line, at most 25 words. Use the present tense only for w
 now. Begin lines with different verbs, never with "Responsible for" or "Helped with". Use the \
 advert's words where they mean the same.
 - Keep every number and every technology of a line. Add no result, number, technology, team, \
-title or praise that the line itself does not state. If a line is already good, copy it.
+title or praise that the line itself does not state. Do not write "managed", "led" or "expert" \
+unless the line does. If a line is already good, copy it. No full stop at the end of a line.
 4. questions: up to five questions about lines that matter for the advert but state no result or \
 scale. Ask for the one fact that would make the line stronger, such as how many, how often, how \
 much faster, or what changed. section, number and line say which line it is. Never suggest an \
@@ -194,10 +204,13 @@ def _mostly_new(text: str, source: str) -> bool:
 def check_cv(data: dict[str, Any], draft: CvDraft) -> dict[str, Any]:
     """Only words that are really in the advert may count as what it asks for."""
     advert = tokens(f"{data['advert']['title']}\n{data['advert']['text']}")
-    terms: dict[str, str] = {}
-    for term in draft.terms:
-        if len(term) <= MAX_TERM and quoted(term, advert):
-            terms.setdefault(tokens(term), term.strip())
+    profile = " | ".join(tokens(text) for text in strings(data["candidate"]))
+    terms: dict[str, Term] = {}
+    for item in draft.terms:
+        if len(item.term) <= MAX_TERM and quoted(item.term, advert):
+            if not quoted(item.profile_quote, profile):
+                item.profile_quote = None
+            terms.setdefault(tokens(item.term), item)
     draft.terms = list(terms.values())[:MAX_TERMS]
     return draft.model_dump(mode="json")
 
@@ -232,6 +245,8 @@ class _Rewording:
         for line_number, texts in wanted.items():
             marked = source[line_number - 1]
             line = plain(marked)
+            if not line.endswith("."):
+                texts = [new.removesuffix(".") for new in texts]
             if texts == [line]:
                 result.append(marked)
                 continue
@@ -254,10 +269,14 @@ class _Rewording:
 
 def _headline(profile: ProfileData, answer: CvDraft) -> str:
     """Put together from the user's own titles and skills, so it cannot claim anything new."""
-    base = re.split(r"\s*[|(]", profile.headline)[0].strip()
-    titles = [profile.headline, base, *(job.title for job in profile.experience)]
-    own = {plain(title).casefold(): plain(title) for title in titles if title}
-    title = own.get(answer.title.strip().casefold())
+
+    def base(title: str) -> str:
+        """Without skills behind it, which would be named twice."""
+        return re.split(r"\s*[|(]", plain(title))[0].strip()
+
+    titles = [profile.headline, *(job.title for job in profile.experience)]
+    own = {base(title).casefold(): base(title) for title in titles}
+    title = own.get(base(answer.title).casefold())
     skills = {skill.casefold(): skill for skill in profile.skills}
     focus = [skills[name.casefold()] for name in answer.focus if name.casefold() in skills]
     if not title or not focus:
@@ -316,7 +335,7 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
     changes = {
         "reworded": work.changes,
         "refused": work.refused,
-        "terms": coverage(answer.terms, cv),
+        "terms": coverage([(item.term, item.profile_quote) for item in answer.terms], cv),
         "questions": questions,
     }
     return Draft(job_id, "cv", cv, "codex", changes)
@@ -330,11 +349,19 @@ def _place(job: Experience) -> str:
     return ", ".join(part for part in (job.title, job.company) if part)
 
 
-def coverage(terms: list[str], cv: ProfileData) -> list[dict[str, Any]]:
-    """Which of the advert's terms the CV shows, in the same words or as a known skill."""
+def coverage(terms: list[tuple[str, str | None]], cv: ProfileData) -> list[dict[str, Any]]:
+    """Which of the advert's terms the CV shows: in the same words, as a known skill, or in other
+    words. For the last one Codex names the passage, and it has to be in the CV."""
     text = facts_text(cv)
     words, evidence = tokens(text), Evidence(text, cv.skills)
-    return [{"term": term, "in_cv": quoted(term, words) or evidence.names(term)} for term in terms]
+    return [
+        {
+            "term": term,
+            "in_cv": quoted(term, words) or evidence.names(term),
+            "proof": proof if quoted(proof, words) else None,
+        }
+        for term, proof in terms
+    ]
 
 
 def _questions(cv: ProfileData, profile: ProfileData, answer: CvDraft) -> list[dict[str, str]]:
@@ -371,7 +398,7 @@ def after_edit(changes: dict[str, Any] | None, cv: ProfileData) -> dict[str, Any
     return {
         "reworded": [],
         "refused": 0,
-        "terms": coverage([item["term"] for item in changes["terms"]], cv),
+        "terms": coverage([(item["term"], item.get("proof")) for item in changes["terms"]], cv),
         "questions": [item for item in changes["questions"] if item["line"] in texts],
     }
 

@@ -64,7 +64,8 @@ const DOCUMENT = {
     refused: 1,
     terms: [
       { term: "Python", in_cv: true },
-      { term: "Kubernetes", in_cv: false },
+      { term: "Kubernetes", in_cv: false, proof: null },
+      { term: "a degree", in_cv: false, proof: "BSc" },
     ],
     questions: [{ place: "Engineer, Example", line: "Built APIs", question: "How many?" }],
   },
@@ -161,8 +162,9 @@ test("a CV shows its check and changes, and an edit becomes a new version", asyn
   const changes = within(screen.getByRole("region", { name: "What Codex reworded" }));
   expect(changes.getByText(/kept in 1 place,/)).toBeVisible();
   expect(changes.getByText("(empty)")).toBeVisible();
-  expect(screen.getByText(/shows 1 of the 2 things/)).toBeVisible();
-  expect(screen.getByText("Kubernetes (not found)")).toBeVisible();
+  expect(screen.getByText(/covers 2 of the 3 things/)).toBeVisible();
+  expect(screen.getByText("Kubernetes")).toBeVisible();
+  expect(screen.getByText("In the CV in other words")).toBeVisible();
   expect(screen.getByText("How many?")).toBeVisible();
   expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
     "href",

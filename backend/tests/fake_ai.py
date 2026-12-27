@@ -53,7 +53,11 @@ COMPANY_REPORT = {
 }  # fmt: skip
 
 CV_DRAFT = {
-    "terms": ["SQL", "Python", "must juggle"],  # The last one is in no advert.
+    "terms": [
+        {"term": "SQL", "profile_quote": "SQL"},
+        {"term": "Python", "profile_quote": None},
+        {"term": "must juggle", "profile_quote": "Python"},  # In no advert.
+    ],
     "title": "",
     "focus": ["SQL"],
     "projects": [],

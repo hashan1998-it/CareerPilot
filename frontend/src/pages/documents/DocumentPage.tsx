@@ -12,6 +12,7 @@ import {
   type Letter,
   removeDocument,
   saveDocument,
+  type Term,
 } from "../../api";
 import { CvFields, type Form, fromForm, toForm } from "../../components/CvFields";
 import {
@@ -271,35 +272,68 @@ function Notes({ notes }: { notes: string[] }) {
   );
 }
 
-function Terms({ terms }: { terms: { term: string; in_cv: boolean }[] }) {
+function Terms({ terms }: { terms: Term[] }) {
   if (terms.length === 0) return null;
-  const shown = terms.filter((item) => item.in_cv).length;
+  const shown = terms.filter((item) => item.in_cv);
+  const reworded = terms.filter((item) => !item.in_cv && item.proof);
+  const missing = terms.filter((item) => !item.in_cv && !item.proof);
   return (
     <Section title="Match with the advert">
-      <div className="space-y-3 text-sm">
+      <div className="space-y-4 text-sm">
         <p>
-          This CV shows {shown} of the {terms.length} things that matter most in the advert.
+          This CV covers {shown.length + reworded.length} of the {terms.length} things that matter
+          most in the advert.
         </p>
-        <ul className="flex flex-wrap gap-2">
-          {terms.map(({ term, in_cv }) => (
-            <li key={term} className="max-w-full">
-              <Badge
-                variant={in_cv ? "secondary" : "outline"}
-                className="h-auto max-w-full whitespace-normal"
-              >
-                {term} {in_cv ? "(shown)" : "(not found)"}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-        {shown < terms.length && (
-          <p className="max-w-prose text-muted-foreground">
-            Your CV may say the same in other words. If something is true for you, add it to your
-            profile and make a new draft. Leave out what is not.
-          </p>
+        {shown.length > 0 && (
+          <div>
+            <p className="mb-2 font-medium">In the CV</p>
+            <TermList terms={shown} />
+          </div>
+        )}
+        {reworded.length > 0 && (
+          <div>
+            <p className="font-medium">In the CV in other words</p>
+            <p className="max-w-prose text-muted-foreground">
+              Use the advert&rsquo;s words too, if they are just as true.
+            </p>
+            <ul className="mt-2 max-w-prose list-disc space-y-1 pl-5 wrap-anywhere">
+              {reworded.map(({ term, proof }) => (
+                <li key={term}>
+                  {term}: <span className="text-muted-foreground">{proof}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {missing.length > 0 && (
+          <div>
+            <p className="font-medium">Not found</p>
+            <p className="mb-2 max-w-prose text-muted-foreground">
+              If one is true for you, add it to your profile and make a new draft. Leave out what is
+              not.
+            </p>
+            <TermList terms={missing} outline />
+          </div>
         )}
       </div>
     </Section>
+  );
+}
+
+function TermList({ terms, outline = false }: { terms: Term[]; outline?: boolean }) {
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {terms.map(({ term }) => (
+        <li key={term} className="max-w-full">
+          <Badge
+            variant={outline ? "outline" : "secondary"}
+            className="h-auto max-w-full whitespace-normal"
+          >
+            {term}
+          </Badge>
+        </li>
+      ))}
+    </ul>
   );
 }
 

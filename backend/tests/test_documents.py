@@ -384,7 +384,10 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
             {"place": "Summary", "before": plain(PERSON["summary"]), "after": content["summary"]}
         ],
         "refused": 1,
-        "terms": [{"term": "SQL", "in_cv": True}, {"term": "Python", "in_cv": True}],
+        "terms": [
+            {"term": "SQL", "in_cv": True, "proof": "SQL"},
+            {"term": "Python", "in_cv": True, "proof": None},
+        ],
         "questions": [
             {
                 "place": "Software Engineer, Example Hotels",
@@ -442,6 +445,7 @@ def tailored(**answer):
     ("title", "focus", "headline"),
     [
         ("Backend Engineer", ["SQL", "Python", "Juggling"], "Backend Engineer | SQL, Python"),
+        ("Backend Engineer (Python, SQL)", ["SQL"], "Backend Engineer | SQL"),  # Not twice.
         ("software engineer", ["Playwright"], "Software Engineer | Playwright"),
         ("Senior Architect", ["SQL"], PERSON["headline"]),  # Never held.
         ("Backend Engineer", ["Kubernetes"], PERSON["headline"]),
@@ -449,6 +453,13 @@ def tailored(**answer):
 )
 def test_a_headline_has_only_own_titles_and_skills(title, focus, headline):
     assert tailored(title=title, focus=focus).content.headline == headline
+
+
+def test_a_full_stop_is_not_a_change():
+    points = [{"line": 1, "text": "Built booking APIs with Python."}]
+    result = tailored(experience=[{"job": 1, "points": points}])
+    assert result.content.experience[0].description == PROFILE.experience[0].description
+    assert [change["place"] for change in result.changes["reworded"]] == ["Summary"]
 
 
 def test_projects_are_reworded_and_ordered():
@@ -484,19 +495,22 @@ def test_projects_are_reworded_and_ordered():
 
 
 def test_missing_terms_are_shown_and_an_edit_updates_the_help(assisted, ai):
-    ai.replies = [CV_DRAFT | {"terms": ["Python", "3+ years", "python"]}]
+    named = [("Python", None), ("3+ years", "BSc (Hons)"), ("python", None), ("SQL", "a circus")]
+    terms = [{"term": term, "profile_quote": quote} for term, quote in named]
+    ai.replies = [CV_DRAFT | {"terms": terms}]
     job_id = add(assisted)
     draft(assisted, job_id)
     cv = latest(assisted, job_id)
     assert cv["changes"]["terms"] == [
-        {"term": "Python", "in_cv": True},
-        {"term": "3+ years", "in_cv": False},
+        {"term": "Python", "in_cv": True, "proof": None},
+        {"term": "3+ years", "in_cv": False, "proof": "BSc (Hons)"},
+        {"term": "SQL", "in_cv": True, "proof": None},  # An invented proof does not count.
     ]
     job = cv["content"]["experience"][0]
     job["description"] = job["description"].replace("with Python", "with Python for 3+ years")
     body = {"content": cv["content"]}
     edited = assisted.patch(f"/api/v1/documents/{cv['id']}", json=body).json()
-    assert [term["in_cv"] for term in edited["changes"]["terms"]] == [True, True]
+    assert [term["in_cv"] for term in edited["changes"]["terms"]] == [True, True, True]
     assert edited["changes"]["questions"] == []  # The line was changed.
     assert edited["changes"]["reworded"] == []
 

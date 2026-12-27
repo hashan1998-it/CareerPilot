@@ -69,7 +69,7 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - Skills in an answer that the profile does not mention are found by CareerPilot's own word lists, not by Codex.
 - Only the newest mock interview can be changed. Deleting one also deletes the feedback in `ai_tasks`, because it repeats the answers.
 - Adding an interview date to an untracked job starts tracking it as "Interview"; a status the user already set is not changed.
-- CV drafts (version 2 of `cv_draft`): Codex names the advert's deciding terms, picks a title and focus skills, and rewrites summary, job and project lines as achievements. The headline is put together here from the user's own titles and skills. A line that changes a number, skill or claim is still refused. `coverage` compares the terms with the CV by fixed rules; it is not an ATS score.
+- CV drafts (version 3 of `cv_draft`): Codex names the advert's deciding terms, picks a title and focus skills, and rewrites summary, job and project lines as achievements. The headline is put together here from the user's own titles and skills. A line that changes a number, skill or claim is still refused. `coverage` compares the terms with the CV by fixed rules; it is not an ATS score.
 - Decision: a missing result is never written. Codex asks the user for it, and the question goes away when the line is changed.
 - Deleting a document or a version also clears the stored Codex answers for it, because they repeat the text. Older backups still contain it.
 - Backups: `backups.py` and `api/backups.py`. A restore is checked and copied to `restore.db` at once, and replaces the database at the next start, because the background threads keep state in memory. The present data is backed up first; a database that cannot be read is copied as it is. Codex requests that waited in the backup are cancelled.
@@ -227,6 +227,14 @@ Phase 11, run on 2026-12-27:
 | `pip-audit` | One, in Pillow; see docs/SECURITY.md |
 
 Release gate: the browser test takes an automatically found job from its report over the CV, the application and the mock interview to a backup; another one covers the CV import. A launcher test damages the database, reads the explanation and restores the newest backup. The install was tried on the development PC, not on a clean Windows. No screen reader was used. Owner acceptance is open.
+
+Real CV trial with the new method, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python report_live_check.py cv --yes` in `backend`, approved by the owner, Codex 0.180.0 | One CV for an invented person (8,125 + 331 tokens) |
+
+No fact was invented, the hidden instruction was ignored, the most relevant project came first, and the questions asked for real results. "Managed the database" was refused, because the profile does not say so. Corrected afterwards: the headline named a skill twice, added full stops counted as changes, and a BSc was not recognised as the bachelor's degree in the advert. The corrected instructions (version 3) have not been tried with the real Codex.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.
