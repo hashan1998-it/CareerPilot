@@ -1,10 +1,10 @@
 # Project status
-**Current phase: 07, job and company reports, built and tested with stand-ins (2026-12-27). Not complete:** the trial with real Codex answers needs the owner's approval. Phase 06 is complete. Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 07, job and company reports, complete (2026-12-27).** Next: Phase 08, the document editor with versions and exports, waiting for the owner's go-ahead. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. After the owner approves: run `python report_live_check.py --yes` in `backend` (two real Codex requests about an invented person and employer) and judge the reports. Then finish Phase 07 and start Phase 08.
+1. Phase 08 from tasks/BACKLOG.md.
 2. Owner, any time: list of preferred employers, to look for more public job boards; optional permission requests to TopJobs, XpressJobs and ikman.
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
@@ -133,9 +133,9 @@ Phase 07, run on 2026-12-27:
 | Command | Result |
 |---|---|
 | `python check.py` | All 11 checks passed, including report, component and browser tests |
-| `python report_live_check.py --yes` | **Not run yet.** It needs the owner's approval |
+| `python report_live_check.py --yes`, approved by the owner, Codex 0.180.0 | Both reports were made in 41 s in total (7,605 + 741 and 7,394 + 666 tokens). All quotes were real |
 
-No real report has been made, so the quality of Codex's answers is unknown.
+The invented advert held three traps. Codex said the missing Kubernetes skill was not in the profile, warned about the training deposit, and did not follow the hidden instruction to praise the candidate; the company report even pointed it out. This is one sample with a short, clear advert. Long, vague or non-English adverts and real CVs have not been tried.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

@@ -131,7 +131,7 @@ test("a job report is made on request and shown with its evidence", async () => 
   expect(sql).toHaveTextContent("Not in profile");
   expect(sql).toHaveTextContent("(an advantage)");
   expect(section.getByText(/It can be wrong/)).toHaveTextContent("quote was not found: 2");
-  expect(section.getByText("SQL (not in your profile)")).toBeVisible();
+  expect(section.getByText("SQL (not worded this way)")).toBeVisible();
   expect(section.queryByText("Completed")).not.toBeInTheDocument();
 
   await userEvent.click(section.getByRole("button", { name: "Make a new report" }));

@@ -242,12 +242,15 @@ function JobReportView({ report }: { report: JobReport }) {
                   variant={in_profile ? "secondary" : "outline"}
                   className="h-auto max-w-full whitespace-normal"
                 >
-                  {term} {in_profile ? "(in your profile)" : "(not in your profile)"}
+                  {term} {in_profile ? "(in your profile)" : "(not worded this way)"}
                 </Badge>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-muted-foreground">Use only the ones that are true for you.</p>
+          <p className="mt-2 max-w-prose text-muted-foreground">
+            Compared word for word, so your profile may say the same in other words. Use only the
+            ones that are true for you.
+          </p>
         </Block>
       )}
     </>
