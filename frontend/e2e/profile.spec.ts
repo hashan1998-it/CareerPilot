@@ -40,7 +40,9 @@ test("a CV is imported, corrected, confirmed and still there after a reload", as
   await page.getByLabel("CV file").setInputFiles(cv("simple_pdf", "pdf"));
   await expect(page.getByRole("heading", { name: "Check the details from your CV" })).toBeFocused();
   await expect(page.getByLabel("Full name")).toHaveValue("Nimal Testperson");
-  await expect(page.getByLabel("Text without a place in the form")).toHaveValue(/Kamala Sample/);
+  await expect(page.getByLabel("Text without a place in the form")).toHaveValue(/Colombo/);
+  const referee = page.getByRole("group", { name: "References 1" });
+  await expect(referee.getByLabel(/^Name/)).toHaveValue("Dr. Kamala Sample");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
@@ -67,7 +69,13 @@ test("a CV is imported, corrected, confirmed and still there after a reload", as
   await job.getByLabel("Start").fill("2022-05");
   await page.getByRole("button", { name: "Confirm and save" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
+  await page.getByLabel("Photo file").setInputFiles(cv("photo", "png"));
+  const photo = page.getByRole("img", { name: "You, as printed on your CV" });
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
+  await expectAccessible(page);
   await page.reload();
+  await expect(photo).toBeVisible();
   await expect(page.getByLabel("Location", { exact: true })).toHaveValue("Colombo");
   await expect(job.getByLabel("Start")).toHaveValue("2022-05");
   await expect(page.getByLabel("Text without a place in the form")).toHaveCount(0);
@@ -92,10 +100,10 @@ test("an older tab cannot overwrite newer facts", async ({ page, context }) => {
   const other = await context.newPage();
   await page.goto("/profile");
   await other.goto("/profile");
-  await page.getByLabel("Phone").fill("011 000 0000");
+  await page.getByLabel("Phone", { exact: true }).fill("011 000 0000");
   await page.getByRole("button", { name: "Confirm and save" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
-  await other.getByLabel("Phone").fill("011 999 9999");
+  await other.getByLabel("Phone", { exact: true }).fill("011 999 9999");
   await other.getByRole("button", { name: "Confirm and save" }).click();
   await expect(other.getByRole("alert")).toContainText("changed somewhere else");
 });

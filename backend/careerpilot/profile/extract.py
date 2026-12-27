@@ -1,11 +1,12 @@
 """Turns an uploaded PDF or DOCX into plain text. The file is never stored or executed."""
 
 import io
+import re
 import threading
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 import docx
 import pymupdf
@@ -19,6 +20,8 @@ MAX_PAGES = 30
 MAX_CHARACTERS = 200_000
 MIN_LETTERS = 40  # Fewer than this on all pages means there is no real text layer.
 BULLET = "• "
+# Letters that a font joins, such as "fi", are read as separate letters.
+_FLAGS = pymupdf.TEXTFLAGS_BLOCKS & ~pymupdf.TEXT_PRESERVE_LIGATURES
 
 # MuPDF is not thread-safe, and requests run in a thread pool.
 pdf_lock = threading.Lock()
@@ -26,10 +29,20 @@ pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
 
 
+class BoldLine(NamedTuple):
+    """A printed line with bold words."""
+
+    text: str
+    words: list[str]
+    before: str  # The printed line above it, to tell equal lines apart.
+
+
 @dataclass
 class Extracted:
     text: str
     warnings: list[str] = field(default_factory=list)
+    bold: list[BoldLine] = field(default_factory=list)
+    photo: bytes | None = None
 
 
 def unsupported(message: str) -> AppError:
@@ -70,7 +83,10 @@ def _from_pdf(data: bytes) -> Extracted:
             if document.page_count > MAX_PAGES:
                 raise unsupported(f"This PDF has more than {MAX_PAGES} pages.")
             try:
-                pages = [_page_text(document[number]) for number in range(document.page_count)]
+                numbers = range(document.page_count)
+                pages = [_page_text(document[number]) for number in numbers]
+                bold = [line for number in numbers for line in _bold(document[number])]
+                photo = _photo(document) if document.page_count else None
             except Exception as exc:
                 raise unsupported("This PDF is damaged and cannot be read.") from exc
     if _letters("".join(pages)) < MIN_LETTERS:
@@ -82,13 +98,67 @@ def _from_pdf(data: bytes) -> Extracted:
     empty = [str(number) for number, text in enumerate(pages, 1) if _letters(text) == 0]
     if empty:
         warnings.append(f"No readable text on page {', '.join(empty)}. It may be a picture.")
-    return Extracted("\n\n".join(pages), warnings)
+    return Extracted("\n\n".join(pages), warnings, bold, photo)
 
 
 def _page_text(page: Any) -> str:
     """Text blocks separated by blank lines, which mark likely paragraph breaks."""
-    blocks = page.get_text("blocks")
-    return "\n\n".join(block[4].strip() for block in blocks if block[6] == 0 and block[4].strip())
+    links = [
+        link for link in page.get_links() if re.match(r"https?://\S{4,400}$", link.get("uri", ""))
+    ]
+    links.sort(key=lambda link: (link["from"].y0, link["from"].x0))
+    texts = []
+    for block in page.get_text("blocks", flags=_FLAGS):
+        text = block[4].strip()
+        if block[6] != 0 or not text:
+            continue
+        done = 0
+        for link in links:
+            area = link["from"]
+            middle = pymupdf.Point((area.x0 + area.x1) / 2, (area.y0 + area.y1) / 2)
+            if not pymupdf.Rect(block[:4]).contains(middle):
+                continue
+            # "GitHub" in blue says nothing without the address behind it.
+            words = page.get_text("words", clip=(area.x0, area.y0 + 1, area.x1, area.y1 - 1))
+            label = " ".join(word[4] for word in words).strip(" |,")
+            found = text.find(label, done) if label and "." not in label else -1
+            if found >= 0:
+                text = f"{text[:found]}{link['uri']}{text[found + len(label) :]}"
+                done = found + len(link["uri"])
+        texts.append(text)
+    return "\n\n".join(texts)
+
+
+def _bold(page: Any) -> list[BoldLine]:
+    result = []
+    before = ""
+    for block in page.get_text("dict", flags=_FLAGS)["blocks"]:
+        for line in block.get("lines", []):
+            text, words = "", [""]
+            for span in line["spans"]:
+                text += span["text"]
+                if span["flags"] & pymupdf.TEXT_FONT_BOLD:
+                    words[-1] += span["text"]
+                elif words[-1]:
+                    words.append("")
+            found = [" ".join(word.split()) for word in words if word.strip()]
+            text = " ".join(text.split())
+            if found:
+                result.append(BoldLine(text, found, before))
+            before = text or before
+    return result
+
+
+def _photo(document: Any) -> bytes | None:
+    """A roughly square picture of the size of a portrait on the first page."""
+    for image in document[0].get_images(full=True):
+        width, height = image[2], image[3]
+        if min(width, height) < 100 or not 0.7 <= width / height <= 1.4:
+            continue
+        for area in document[0].get_image_rects(image[0]):
+            if 40 <= area.width <= 220:
+                return bytes(document.extract_image(image[0])["image"])
+    return None
 
 
 def _from_docx(data: bytes) -> Extracted:

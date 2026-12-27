@@ -45,34 +45,67 @@ export interface Experience {
 export interface Education {
   qualification: string;
   institution: string;
+  grade: string;
+  score: string;
   start: string | null;
   end: string | null;
   details: string;
 }
 
+export interface Project {
+  name: string;
+  technologies: string;
+  links: string[];
+  description: string;
+}
+
+export interface Achievement {
+  text: string;
+  date: string | null;
+}
+
+export interface Reference {
+  name: string;
+  role: string;
+  organisation: string;
+  email: string | null;
+  phone: string;
+}
+
 export interface Profile {
   full_name: string;
+  headline: string;
+  show_photo: boolean;
   email: string | null;
   phone: string;
   location: string;
   links: string[];
   summary: string;
+  /** All of them, those in a group first. */
   skills: string[];
+  skill_groups: { name: string; skills: string[] }[];
   experience: Experience[];
   education: Education[];
+  projects: Project[];
   certifications: string[];
   languages: string[];
+  achievements: Achievement[];
+  references: Reference[];
 }
 
 /** Version 0 without a profile means that nothing has been confirmed yet. */
 export interface SavedProfile {
+  has_photo: boolean;
   version: number;
   updated_at: string | null;
   profile: Profile | null;
 }
 
 export interface CvDraft {
-  profile: Profile;
+  /** Without `show_photo`, which a CV does not say. */
+  profile: Omit<Profile, "show_photo">;
+  /** A PNG picture as base64 text. */
+  photo: string | null;
   unplaced: string;
   warnings: string[];
 }
@@ -430,3 +463,11 @@ export function importCv(file: File) {
   body.append("file", file);
   return request<CvDraft>("/profile/import", { method: "POST", body });
 }
+
+export const PHOTO_ADDRESS = "/api/v1/profile/photo";
+export function savePhoto(file: Blob) {
+  const body = new FormData();
+  body.append("file", file, "photo");
+  return request<SavedProfile>("/profile/photo", { method: "PUT", body });
+}
+export const removePhoto = () => request<SavedProfile>("/profile/photo", { method: "DELETE" });

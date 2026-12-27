@@ -9,7 +9,7 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
 
 ## What exists
-- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0005 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migrations up to 0006 with all 16 specified tables, health, settings, dashboard, profile, preferences, CV import, jobs, sources and discovery endpoints, a background job checker, background scoring, a queue for Codex tasks, localhost request checks, launcher.
 - `frontend/`: responsive app shell, dashboard with real database counts, Discover Jobs (search, filters, match scores with explanations, job pages, adding a job by hand), Profile (CV import, editable details, job preferences), Settings (theme, job sources, schedule, Codex connection and app status), and light and dark themes. Documents and the Documents tab of a job hold CVs and cover letters. Saved Jobs, Applications and Interview Prep are placeholders that say so.
 - `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
 
@@ -50,6 +50,10 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 - The web client for job sources is created on first use; loading its certificates had slowed every start of the app.
 - Documents (`backend/careerpilot/documents`): `content.py` has the fields (a CV is an edited copy of the profile), `facts.py` the fact check, `files.py` the PDF, Word file and preview, `store.py` the versions. `ai/drafts.py` has the Codex drafts.
 - A Codex CV draft can only reword the summary and single lines, and order skills and lines. Everything else is copied from the profile. A new wording that adds or loses a number, a known skill or a strong claim, or is mostly new, is refused and the user's own line stays; lines that Codex leaves out are kept. A letter is free text, so the document page lists what the profile does not support.
+- CVs follow the design of the owner's own CV (requested 2026-12-27): name, headline and contact line with a round photo, then summary, experience, projects, grouped skills, education, achievements and references. `files.py` turns a CV into rows (`rows`), and the PDF and the Word file are both made from them, so they cannot say different things. A CV that runs over one page by a little is made up to 9% smaller. Calibri is used if Windows has it.
+- `**two stars**` in the summary, descriptions and achievements print words in bold. `profile/markup.py` removes them for matching, fact checks and Codex; `ai/drafts.py` puts them back where the words are still there.
+- The photo is stored in `profile.photo`, apart from the facts, as a 480-pixel round PNG without metadata. It and the references are never sent to Codex.
+- Import also reads headlines, projects, grouped skills, scores, achievements, references, bold words, web addresses behind link words, and a photo. The photo is only offered; the user chooses it.
 - Name and contact details are added on this PC after the answer. The profile is read before the request, so saving it meanwhile cannot mix two profiles.
 - Decision: a version is never changed; saving adds one. Files are made on request instead of being stored, so `pdf_path` and `docx_path` were dropped and there is no export endpoint.
 - PDFs are made with PyMuPDF, which was already used for import. Its font joined "fi" into one character, which breaks the text for screening software; `files.py` prevents that and a test checks it.
@@ -150,6 +154,17 @@ Phase 08, run on 2026-12-27:
 | `python check.py` | All 12 checks passed, including document, component and browser tests |
 
 Gate "Both formats open and facts preserved": tests make both files, open them again, and compare their full text with the document. PDF pages were also reviewed by eye, with a Sinhala name. Word files were read back but not opened in Word. All drafts used a stand-in. `python report_live_check.py drafts --yes` in `backend` makes two real drafts for an invented person; it has not been run.
+
+CV design, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 12 checks passed |
+| Owner's CV imported and printed again, on this PC only | Everything imported, nothing left unplaced, one page, and the page looks nearly the same beside the original |
+
+The owner's CV was only read from its own place. Nothing from it is in the repository, the tests or the app's database, and nothing was sent to Codex. An invented CV with every section comes back from its own PDF without losing a fact. The Word file has the same text and layout settings, but Word is not installed on this PC, so its look has not been checked. Other CV layouts than this one and the earlier samples have not been tried.
+
+Also fixed: a referee written on one line disappeared from the import without a note; the month of a date could support a number such as "10 years"; two scoring threads could store the same score twice.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

@@ -1,6 +1,14 @@
 import { Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
-import type { Education, Experience, FieldErrors, Profile } from "../api";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type {
+  Achievement,
+  Education,
+  Experience,
+  FieldErrors,
+  Profile,
+  Project,
+  Reference,
+} from "../api";
 import { fromLines, listError, TextField, toLines } from "./form";
 import { Section } from "./page";
 import { Button } from "./ui/button";
@@ -16,16 +24,22 @@ export type Form = Omit<Profile, ListKey> & Record<ListKey, string>;
 
 export const EMPTY: Profile = {
   full_name: "",
+  headline: "",
+  show_photo: true,
   email: null,
   phone: "",
   location: "",
   links: [],
   summary: "",
   skills: [],
+  skill_groups: [],
   experience: [],
   education: [],
+  projects: [],
   certifications: [],
   languages: [],
+  achievements: [],
+  references: [],
 };
 const NEW_JOB: Experience = {
   title: "",
@@ -39,22 +53,52 @@ const NEW_JOB: Experience = {
 const NEW_STUDY: Education = {
   qualification: "",
   institution: "",
+  grade: "",
+  score: "",
   start: null,
   end: null,
   details: "",
 };
+const NEW_PROJECT: Project = { name: "", technologies: "", links: [], description: "" };
+const NEW_ACHIEVEMENT: Achievement = { text: "", date: null };
+const NEW_REFERENCE: Reference = { name: "", role: "", organisation: "", email: null, phone: "" };
+
+/** A group is one line, such as "Testing: Vitest, Playwright". Other lines are single skills. */
+function skillsToText({ skills, skill_groups }: Profile) {
+  const grouped = new Set(skill_groups.flatMap((group) => group.skills));
+  return toLines([
+    ...skill_groups.map((group) => `${group.name}: ${group.skills.join(", ")}`),
+    ...skills.filter((skill) => !grouped.has(skill)),
+  ]);
+}
+function skillsFromText(text: string) {
+  const skill_groups: Profile["skill_groups"] = [];
+  const single: string[] = [];
+  for (const line of fromLines(text)) {
+    const group = /^([^:,]+):\s*(.*)$/.exec(line);
+    if (!group) {
+      single.push(line);
+      continue;
+    }
+    // Commas in brackets belong to the skill: "AWS (EC2, S3)".
+    const skills = group[2]!.split(/,\s*(?![^()]*\))/).map((skill) => skill.trim());
+    skill_groups.push({ name: group[1]!.trim(), skills: skills.filter(Boolean) });
+  }
+  const all = [...skill_groups.flatMap((group) => group.skills), ...single];
+  return { skills: [...new Set(all)], skill_groups };
+}
 
 export const toForm = (profile: Profile): Form => ({
   ...profile,
   links: toLines(profile.links),
-  skills: toLines(profile.skills),
+  skills: skillsToText(profile),
   certifications: toLines(profile.certifications),
   languages: toLines(profile.languages),
 });
 export const fromForm = (form: Form): Profile => ({
   ...form,
   links: fromLines(form.links),
-  skills: fromLines(form.skills),
+  ...skillsFromText(form.skills),
   certifications: fromLines(form.certifications),
   languages: fromLines(form.languages),
 });
@@ -73,117 +117,227 @@ export function CvFields({
   prefix: string;
   onRemove: () => void;
 }) {
+  const photoId = useId();
   return (
     <>
-    <Section title="Personal details">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Full name"
-          required
-          autoComplete="name"
-          value={form.full_name}
-          error={errors[`${prefix}.full_name`]}
-          onChange={(value) => set("full_name", value)}
-        />
-        <TextField
-          label="Email"
-          type="email"
-          autoComplete="email"
-          value={form.email ?? ""}
-          error={errors[`${prefix}.email`]}
-          onChange={(value) => set("email", value || null)}
-        />
-        <TextField
-          label="Phone"
-          type="tel"
-          autoComplete="tel"
-          value={form.phone}
-          error={errors[`${prefix}.phone`]}
-          onChange={(value) => set("phone", value)}
-        />
-        <TextField
-          label="Location"
-          value={form.location}
-          error={errors[`${prefix}.location`]}
-          onChange={(value) => set("location", value)}
-        />
-      </div>
-      <div className="mt-4 space-y-4">
-        <TextField
-          label="Links"
-          hint="One web address per line, such as your LinkedIn or GitHub page."
-          multiline
-          value={form.links}
-          error={listError(errors, `${prefix}.links`, form.links)}
-          onChange={(value) => set("links", value)}
-        />
-        <TextField
-          label="Summary"
-          multiline
-          value={form.summary}
-          error={errors[`${prefix}.summary`]}
-          onChange={(value) => set("summary", value)}
-        />
-      </div>
-    </Section>
-
-    <Entries
-      title="Experience"
-      name="job"
-      entries={form.experience}
-      blank={NEW_JOB}
-      onChange={(entries) => set("experience", entries)}
-      onRemove={onRemove}
-      error={errors[`${prefix}.experience`]}
-    >
-      {(job, change, index) => (
-        <JobFields
-          job={job}
-          change={change}
-          error={(key) => errors[`${prefix}.experience.${index}${key && `.${key}`}`]}
-        />
-      )}
-    </Entries>
-
-    <Entries
-      title="Education"
-      name="qualification"
-      entries={form.education}
-      blank={NEW_STUDY}
-      onChange={(entries) => set("education", entries)}
-      onRemove={onRemove}
-      error={errors[`${prefix}.education`]}
-    >
-      {(study, change, index) => (
-        <StudyFields
-          study={study}
-          change={change}
-          error={(key) => errors[`${prefix}.education.${index}${key && `.${key}`}`]}
-        />
-      )}
-    </Entries>
-
-    <Section title="Skills and more">
-      <div className="space-y-4">
-        {(
-          [
-            ["skills", "Skills"],
-            ["certifications", "Certifications"],
-            ["languages", "Spoken languages"],
-          ] as const
-        ).map(([key, label]) => (
+      <Section title="Personal details">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField
-            key={key}
-            label={label}
-            hint="One per line."
-            multiline
-            value={form[key]}
-            error={listError(errors, `${prefix}.${key}`, form[key])}
-            onChange={(value) => set(key, value)}
+            label="Full name"
+            required
+            autoComplete="name"
+            value={form.full_name}
+            error={errors[`${prefix}.full_name`]}
+            onChange={(value) => set("full_name", value)}
           />
-        ))}
-      </div>
-    </Section>
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="email"
+            value={form.email ?? ""}
+            error={errors[`${prefix}.email`]}
+            onChange={(value) => set("email", value || null)}
+          />
+          <TextField
+            label="Phone"
+            type="tel"
+            autoComplete="tel"
+            value={form.phone}
+            error={errors[`${prefix}.phone`]}
+            onChange={(value) => set("phone", value)}
+          />
+          <TextField
+            label="Location"
+            value={form.location}
+            error={errors[`${prefix}.location`]}
+            onChange={(value) => set("location", value)}
+          />
+        </div>
+        <div className="mt-4 space-y-4">
+          <TextField
+            label="Headline"
+            hint="The line below your name, such as Backend Engineer (Python, SQL)."
+            value={form.headline}
+            error={errors[`${prefix}.headline`]}
+            onChange={(value) => set("headline", value)}
+          />
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={photoId}
+              checked={form.show_photo}
+              onCheckedChange={(checked) => set("show_photo", checked === true)}
+            />
+            <Label htmlFor={photoId}>Show my photo on the CV, if I have added one</Label>
+          </div>
+          <TextField
+            label="Links"
+            hint="One web address per line, such as your LinkedIn or GitHub page."
+            multiline
+            value={form.links}
+            error={listError(errors, `${prefix}.links`, form.links)}
+            onChange={(value) => set("links", value)}
+          />
+          <TextField
+            label="Summary"
+            hint={BOLD_HINT}
+            multiline
+            value={form.summary}
+            error={errors[`${prefix}.summary`]}
+            onChange={(value) => set("summary", value)}
+          />
+        </div>
+      </Section>
+
+      <Entries
+        title="Experience"
+        name="a job"
+        entries={form.experience}
+        blank={NEW_JOB}
+        onChange={(entries) => set("experience", entries)}
+        onRemove={onRemove}
+        error={errors[`${prefix}.experience`]}
+      >
+        {(job, change, index) => (
+          <JobFields
+            job={job}
+            change={change}
+            error={(key) => errors[`${prefix}.experience.${index}${key && `.${key}`}`]}
+          />
+        )}
+      </Entries>
+
+      <Entries
+        title="Education"
+        name="a qualification"
+        entries={form.education}
+        blank={NEW_STUDY}
+        onChange={(entries) => set("education", entries)}
+        onRemove={onRemove}
+        error={errors[`${prefix}.education`]}
+      >
+        {(study, change, index) => (
+          <StudyFields
+            study={study}
+            change={change}
+            error={(key) => errors[`${prefix}.education.${index}${key && `.${key}`}`]}
+          />
+        )}
+      </Entries>
+
+      <Entries
+        title="Projects"
+        name="a project"
+        entries={form.projects}
+        blank={NEW_PROJECT}
+        onChange={(entries) => set("projects", entries)}
+        onRemove={onRemove}
+        error={errors[`${prefix}.projects`]}
+      >
+        {(project, change, index) => (
+          <ProjectFields
+            project={project}
+            change={change}
+            errors={errors}
+            prefix={`${prefix}.projects.${index}`}
+          />
+        )}
+      </Entries>
+
+      <Section title="Skills and more">
+        <div className="space-y-4">
+          <TextField
+            label="Skills"
+            hint="One per line. For a group, write a line such as Testing: Vitest, Playwright."
+            multiline
+            value={form.skills}
+            error={skillError(errors, prefix)}
+            onChange={(value) => set("skills", value)}
+          />
+          {(
+            [
+              ["certifications", "Certifications"],
+              ["languages", "Spoken languages"],
+            ] as const
+          ).map(([key, label]) => (
+            <TextField
+              key={key}
+              label={label}
+              hint="One per line."
+              multiline
+              value={form[key]}
+              error={listError(errors, `${prefix}.${key}`, form[key])}
+              onChange={(value) => set(key, value)}
+            />
+          ))}
+        </div>
+      </Section>
+
+      <Entries
+        title="Achievements"
+        name="an achievement"
+        entries={form.achievements}
+        blank={NEW_ACHIEVEMENT}
+        onChange={(entries) => set("achievements", entries)}
+        onRemove={onRemove}
+        error={errors[`${prefix}.achievements`]}
+      >
+        {(item, change, index) => (
+          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+            <TextField
+              label="Achievement"
+              required
+              value={item.text}
+              error={errors[`${prefix}.achievements.${index}.text`]}
+              onChange={(text) => change({ text })}
+            />
+            <TextField
+              label="Date"
+              value={item.date ?? ""}
+              error={errors[`${prefix}.achievements.${index}.date`]}
+              onChange={(value) => change({ date: value.trim() || null })}
+            />
+          </div>
+        )}
+      </Entries>
+
+      <Entries
+        title="References"
+        name="a reference"
+        entries={form.references}
+        blank={NEW_REFERENCE}
+        onChange={(entries) => set("references", entries)}
+        onRemove={onRemove}
+        error={errors[`${prefix}.references`]}
+      >
+        {(person, change, index) => (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["name", "Name"],
+                ["role", "Role"],
+                ["organisation", "Organisation"],
+                ["phone", "Reference phone"],
+              ] as const
+            ).map(([key, label]) => (
+              <TextField
+                key={key}
+                label={label}
+                required={key === "name"}
+                value={person[key]}
+                error={errors[`${prefix}.references.${index}.${key}`]}
+                onChange={(value) => change({ [key]: value })}
+              />
+            ))}
+            <TextField
+              label="Reference email"
+              type="email"
+              value={person.email ?? ""}
+              error={errors[`${prefix}.references.${index}.email`]}
+              onChange={(value) => change({ email: value || null })}
+            />
+          </div>
+        )}
+      </Entries>
     </>
   );
 }
@@ -260,13 +414,93 @@ function Entries<T>({
         }}
       >
         <Plus aria-hidden />
-        Add a {name}
+        Add {name}
       </Button>
     </Section>
   );
 }
 
+const BOLD_HINT = "Write **two stars** around words to print them in bold.";
 const DATE_HINT = "Such as 2024 or 2024-06.";
+
+function skillError(errors: FieldErrors, prefix: string) {
+  const key = Object.keys(errors).find((name) => name.startsWith(`${prefix}.skill`));
+  return key && errors[key];
+}
+
+/** A list edited as lines. It keeps what is typed, such as an empty last line. */
+function LinesField({
+  value,
+  onChange,
+  ...field
+}: {
+  label: string;
+  hint: string;
+  error?: string;
+  value: string[];
+  onChange: (value: string[]) => void;
+}) {
+  const [typed, setTyped] = useState(() => toLines(value));
+  const text = toLines(fromLines(typed)) === toLines(value) ? typed : toLines(value);
+  return (
+    <TextField
+      {...field}
+      multiline
+      value={text}
+      onChange={(next) => {
+        setTyped(next);
+        onChange(fromLines(next));
+      }}
+    />
+  );
+}
+
+function ProjectFields({
+  project,
+  change,
+  errors,
+  prefix,
+}: {
+  project: Project;
+  change: (part: Partial<Project>) => void;
+  errors: FieldErrors;
+  prefix: string;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Project name"
+          required
+          value={project.name}
+          error={errors[`${prefix}.name`]}
+          onChange={(name) => change({ name })}
+        />
+        <TextField
+          label="Technologies"
+          value={project.technologies}
+          error={errors[`${prefix}.technologies`]}
+          onChange={(technologies) => change({ technologies })}
+        />
+      </div>
+      <LinesField
+        label="Project links"
+        hint="One web address per line, such as the live site and the GitHub page."
+        value={project.links}
+        error={listError(errors, `${prefix}.links`, toLines(project.links))}
+        onChange={(links) => change({ links })}
+      />
+      <TextField
+        label="Project description"
+        hint={BOLD_HINT}
+        multiline
+        value={project.description}
+        error={errors[`${prefix}.description`]}
+        onChange={(description) => change({ description })}
+      />
+    </div>
+  );
+}
 
 function JobFields({
   job,
@@ -328,6 +562,7 @@ function JobFields({
       />
       <TextField
         label="Description"
+        hint={BOLD_HINT}
         multiline
         value={job.description}
         error={error("description")}
@@ -361,6 +596,19 @@ function StudyFields({
           value={study.institution}
           error={error("institution")}
           onChange={(institution) => change({ institution })}
+        />
+        <TextField
+          label="Class or grade"
+          value={study.grade}
+          error={error("grade")}
+          onChange={(grade) => change({ grade })}
+        />
+        <TextField
+          label="Score"
+          hint="Such as GPA: 3.5/4.0."
+          value={study.score}
+          error={error("score")}
+          onChange={(score) => change({ score })}
         />
         <TextField
           label="Start"

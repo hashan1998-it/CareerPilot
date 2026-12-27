@@ -27,6 +27,12 @@ const PROFILE = {
   education: [],
   certifications: [],
   languages: [],
+  headline: "",
+  show_photo: true,
+  skill_groups: [],
+  projects: [],
+  achievements: [],
+  references: [],
 };
 const PREFERENCES = {
   roles: [],
@@ -35,7 +41,7 @@ const PREFERENCES = {
   salary: null,
   eligibility: { countries: [], willing_to_relocate: null },
 };
-const saved = { version: 3, updated_at: "2026-12-27T04:00:00Z", profile: PROFILE };
+const saved = { version: 3, updated_at: "2026-12-27T04:00:00Z", profile: PROFILE, has_photo: false };
 
 type Reply = { body: unknown; status?: number };
 let replies: Record<string, Reply>;
@@ -205,4 +211,58 @@ test("preferences are saved separately and keep unsaved profile edits", async ()
   expect(await screen.findByText("Preferences saved.")).toBeVisible();
   expect(sent("/preferences")).toEqual(expected);
   expect(name).toHaveValue("Nimal Testperson Edited");
+});
+
+test("skill groups are edited as lines and keep commas in brackets", async () => {
+  replies["GET /profile"] = {
+    body: {
+      ...saved,
+      profile: {
+        ...PROFILE,
+        skills: ["Vitest", "Playwright", "Chess"],
+        skill_groups: [{ name: "Testing", skills: ["Vitest", "Playwright"] }],
+      },
+    },
+  };
+  await open();
+  const skills = screen.getByLabelText("Skills");
+  expect(skills).toHaveValue("Testing: Vitest, Playwright\nChess");
+  await userEvent.type(skills, "\nCloud: AWS (EC2, S3), Docker");
+  replies["PUT /profile"] = { body: { ...saved, version: 4 } };
+  await userEvent.click(screen.getByRole("button", { name: "Confirm and save" }));
+  await waitFor(() => expect(sent("/profile")).toBeDefined());
+  expect(sent("/profile").profile.skills).toEqual([
+    "Vitest",
+    "Playwright",
+    "AWS (EC2, S3)",
+    "Docker",
+    "Chess",
+  ]);
+  expect(sent("/profile").profile.skill_groups).toEqual([
+    { name: "Testing", skills: ["Vitest", "Playwright"] },
+    { name: "Cloud", skills: ["AWS (EC2, S3)", "Docker"] },
+  ]);
+});
+
+test("the photo of an imported CV is saved only when the user chooses it", async () => {
+  replies["POST /profile/import"] = {
+    body: { profile: PROFILE, unplaced: "", warnings: [], photo: btoa("synthetic") },
+  };
+  replies["PUT /profile/photo"] = { body: { ...saved, has_photo: true } };
+  replies["DELETE /profile/photo"] = { body: saved };
+  await open();
+  const requests = (method: string) =>
+    fetchMock.mock.calls.filter(
+      ([url, init]) => url === "/api/v1/profile/photo" && init?.method === method,
+    ).length;
+  expect(screen.queryByRole("img", { name: /printed on your CV/ })).not.toBeInTheDocument();
+  await userEvent.upload(screen.getByLabelText("CV file"), cv);
+  const use = await screen.findByRole("button", { name: "Use the photo from this CV" });
+  expect(requests("PUT")).toBe(0);
+  await userEvent.click(use);
+  expect(await screen.findByRole("img", { name: /printed on your CV/ })).toBeVisible();
+  expect(requests("PUT")).toBe(1);
+  await userEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+  await waitFor(() => expect(screen.queryByRole("img", { name: /printed/ })).toBeNull());
+  expect(requests("DELETE")).toBe(1);
 });

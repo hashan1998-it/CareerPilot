@@ -1,11 +1,15 @@
 """Documents with invented people and employers. The AI is a stand-in."""
 
+import base64
 import copy
 import io
+import zipfile
 
+import cvs
 import docx
 import pymupdf
 import pytest
+from docx.oxml.ns import qn
 from fake_ai import CV_DRAFT
 from test_ai_tasks import finished, on  # noqa: F401
 from test_reports import add, sent
@@ -13,34 +17,82 @@ from test_reports import add, sent
 from careerpilot.ai.drafts import CvDraft, _cv
 from careerpilot.documents.content import Letter, letter
 from careerpilot.documents.facts import Evidence, numbers, review
-from careerpilot.documents.files import file_name, pieces, preview, to_docx, to_pdf
+from careerpilot.documents.files import file_name, preview, rows, to_docx, to_pdf
 from careerpilot.models import Company, Job
 from careerpilot.profile.extract import extract_text
+from careerpilot.profile.markup import plain
+from careerpilot.profile.photo import round_photo
 from careerpilot.profile.schema import ProfileData
 
 PERSON = {
     "full_name": "Nimal Testperson",
+    "headline": "Backend Engineer (Python, SQL)",
     "email": "nimal@example.com",
     "phone": "+94 77 123 4567",
-    "location": "12 Synthetic Road, Kandy",
-    "links": ["https://example.com/nimal"],
-    "summary": "Backend developer.",
-    "skills": ["Python", "SQL", "Harbour planning"],
+    "location": "Kandy, Sri Lanka",
+    "links": ["https://github.com/nimal-example"],
+    "summary": "Backend developer who builds **booking software** for hotels and ferries in many "
+    "different places, and who fixes difficult notification traffic.",
+    "skills": ["Python", "SQL", "Harbour planning (docks, ferries)", "Playwright"],
+    "skill_groups": [
+        {"name": "Languages & Data", "skills": ["Python", "SQL"]},
+        {"name": "Work", "skills": ["Harbour planning (docks, ferries)", "Playwright"]},
+    ],
     "experience": [
         {
             "title": "Software Engineer",
             "company": "Example Hotels",
-            "location": "Colombo",
+            "location": "Sri Lanka",
             "start": "2021-03",
             "current": True,
-            "description": "• Built booking APIs with Python\n• Tuned SQL queries for 40 hotels\n"
-            "• Wrote to nimal@example.com every day",
+            "description": "• Built **booking APIs** with Python\n"
+            "• Tuned SQL queries for 40 hotels\n• Wrote to nimal@example.com every day",
         },
-        {"title": "Intern", "company": "Example Ferries", "start": "2019", "end": "2020"},
+        {
+            "title": "Intern Developer",
+            "company": "Example Ferries (Pvt) Ltd",
+            "location": "Sri Lanka",
+            "start": "2019",
+            "end": "2020",
+        },
     ],
-    "education": [{"qualification": "BSc in IT", "institution": "Example College", "end": "2020"}],
+    "education": [
+        {
+            "qualification": "BSc (Hons) in Computing",
+            "institution": "University of Examples",
+            "grade": "Second Class Upper Division",
+            "score": "GPA: 3.5/4.0",
+            "start": "2016-10",
+            "end": "2020-04",
+        }
+    ],
+    "projects": [
+        {
+            "name": "Ferry Finder - Timetable",
+            "technologies": "Python 3, SQL",
+            "links": ["https://ferry.example.com/", "https://github.com/nimal-example/ferry"],
+            "description": "• Built an end-to-end **timetable** for certificate offices",
+        }
+    ],
     "certifications": ["Example Cloud Certificate"],
     "languages": ["Sinhala", "English"],
+    "achievements": [{"text": "**Dean's List** for an invented year", "date": "2018-06"}],
+    "references": [
+        {
+            "name": "Dr. Kamala Sample",
+            "role": "Senior Lecturer",
+            "organisation": "University of Examples",
+            "email": "kamala@example.com",
+            "phone": "+94 77 111 1111",
+        },
+        {
+            "name": "Mr. Ruwan Sample",
+            "role": "Lead Engineer",
+            "organisation": "Example Ltd",
+            "email": "ruwan@example.com",
+            "phone": "+94 77 222 2222",
+        },
+    ],
 }
 PROFILE = ProfileData.model_validate(PERSON)
 
@@ -80,6 +132,12 @@ def words(text):
     return " ".join(text.replace("•", " ").split())
 
 
+def printed(pdf):
+    """The text as other programs read it, with joined letters if there were any."""
+    with pymupdf.open(stream=pdf, filetype="pdf") as document:
+        return words(" ".join(page.get_text() for page in document))
+
+
 # Files
 
 
@@ -97,23 +155,98 @@ def everything(kind):
 @pytest.mark.parametrize("kind", ["cv", "letter"])
 def test_both_files_open_and_say_the_same(kind):
     content = everything(kind)
-    pdf, word = to_pdf(content, "Synthetic"), to_docx(content, "Synthetic")
-    expected = words(" ".join(piece.text for piece in pieces(content)))
-    assert words(extract_text(pdf).text) == expected
-    assert words(extract_text(word).text) == expected
+    photo = round_photo(cvs.photo())
+    pdf, word = to_pdf(content, "Synthetic", photo), to_docx(content, "Synthetic", photo)
+    spans = [span.text for row in rows(content) for span in (*row.left, *row.right)]
+    expected = "".join(" ".join(spans).split())
+    assert printed(pdf).replace(" ", "") == expected
+    assert words(extract_text(word).text).replace(" ", "") == expected
+    assert printed(pdf) == words(extract_text(word).text)
     with pymupdf.open(stream=pdf, filetype="pdf") as opened:
         assert opened.metadata["title"] == "Synthetic"
         assert opened.page_count == 1
-    assert docx.Document(io.BytesIO(word)).core_properties.author == "Nimal Testperson"
+        assert len(opened[0].get_images()) == (1 if kind == "cv" else 0)
+    opened = docx.Document(io.BytesIO(word))
+    assert opened.core_properties.author == "Nimal Testperson"
+    assert len(opened.element.body.findall(f".//{qn('wp:anchor')}")) == (1 if kind == "cv" else 0)
 
 
-def test_a_cv_file_has_every_fact():
-    text = words(extract_text(to_pdf(PROFILE, "x")).text)
-    for fact in ("Nimal Testperson", "+94 77 123 4567", "https://example.com/nimal",
-                 "Harbour planning", "Software Engineer, Example Hotels",
-                 "Mar 2021 to Present | Colombo", "2019 to 2020", "40 hotels",
-                 "BSc in IT, Example College", "Example Cloud Certificate", "Sinhala"):  # fmt: skip
-        assert fact in text
+def test_a_cv_can_be_imported_again_without_losing_a_fact(client):
+    """Every section, bold words, links behind words, columns and the photo."""
+    pdf = to_pdf(PROFILE, "x", round_photo(cvs.photo()))
+    draft = client.post("/api/v1/profile/import", files={"file": ("cv.pdf", pdf)}).json()
+    expected = PROFILE.model_dump(mode="json", exclude={"show_photo"})
+    assert draft["profile"] == expected
+    assert (draft["unplaced"], draft["warnings"]) == ("", [])
+    assert base64.b64decode(draft["photo"]).startswith(b"\x89PNG")
+
+
+def test_links_work_in_the_pdf():
+    with pymupdf.open(stream=to_pdf(PROFILE, "x"), filetype="pdf") as opened:
+        links = {link["uri"]: link["from"] for link in opened[0].get_links()}
+    assert len(links) == 6
+    assert links["https://ferry.example.com/"].width > 40  # All of "Live demo".
+
+
+def test_the_photo_can_be_left_out():
+    content = PROFILE.model_copy(update={"show_photo": False})
+    photo = round_photo(cvs.photo())
+    with pymupdf.open(stream=to_pdf(content, "x", photo), filetype="pdf") as opened:
+        assert opened[0].get_images() == []
+    assert b"wp:anchor" not in zipfile.ZipFile(io.BytesIO(to_docx(content, "x", photo))).read(
+        "word/document.xml"
+    )
+
+
+def test_a_cv_that_runs_over_a_little_is_made_smaller():
+    def pages(count):
+        content = PROFILE.model_copy(deep=True)
+        content.experience[0].description = "\n".join(f"Line {n} of many" for n in range(count))
+        with pymupdf.open(stream=to_pdf(content, "x"), filetype="pdf") as opened:
+            sizes = {
+                round(span["size"], 1)
+                for block in opened[0].get_text("dict")["blocks"]
+                for line in block.get("lines", [])
+                for span in line["spans"]
+            }
+            return opened.page_count, max(sizes) == 21
+
+    # It fits, it fits when smaller, and it is too long, so nothing is squeezed.
+    assert [pages(count) for count in (5, 15, 30)] == [(1, True), (1, False), (2, True)]
+
+
+# Photo
+
+
+def test_a_photo_is_kept_apart_from_the_profile(client):
+    path = "/api/v1/profile/photo"
+    assert client.get(path).status_code == 404
+    saved = client.put(path, files={"file": ("me.png", cvs.photo())}).json()
+    assert (saved["has_photo"], saved["version"], saved["profile"]) == (True, 0, None)
+    body = {"version": 0, "profile": PERSON}
+    assert client.put("/api/v1/profile", json=body).json()["has_photo"] is True
+    shown = client.get(path)
+    assert shown.headers["content-type"] == "image/png"
+    round_one = pymupdf.Pixmap(shown.content)
+    assert (round_one.width, round_one.height) == (480, 480)
+    assert round_one.pixel(0, 0)[3] == 0  # The corner is transparent.
+    assert round_one.pixel(240, 240)[3] == 255
+    assert client.delete(path).json()["has_photo"] is False
+    assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"<svg/>",
+        b"\xff\xd8\xff broken",
+        b"\x89PNG\r\n\x1a\n",
+        b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + b"\0\1\0\0" * 2 + b"\x08\x02\0\0\0",  # Huge.
+    ],
+)
+def test_other_files_are_not_photos(client, data):
+    response = client.put("/api/v1/profile/photo", files={"file": ("x.png", data)})
+    assert (response.status_code, response.json()["code"]) == (422, "unsupported_photo")
 
 
 def test_difficult_text_is_safe_in_both_files():
@@ -124,7 +257,7 @@ def test_difficult_text_is_safe_in_both_files():
     content = PROFILE.model_copy(deep=True)
     content.experience = [type(content.experience[0]).model_validate(entry)]
     pdf, word = to_pdf(content, hostile), to_docx(content, "x")
-    assert len(pdf) < 300_000
+    assert len(pdf) < 500_000
     for data in (pdf, word):
         text = extract_text(data).text
         assert "<script>x</script> &" in text
@@ -136,9 +269,9 @@ def test_difficult_text_is_safe_in_both_files():
 
 
 def test_letters_are_not_joined_in_the_pdf():
-    body = "Certificate, office, flow, affluent"
+    body = "Certificate, office, flow, affluent, end-to-end, tuition attic"
     content = everything("letter").model_copy(update={"body": body})
-    assert body in extract_text(to_pdf(content, "x")).text
+    assert body in printed(to_pdf(content, "x"))
 
 
 def test_file_names():
@@ -195,7 +328,8 @@ def test_changed_facts_are_noticed():
     cv.certifications = ["Pilot"]
     cv.summary = "Developer with 9 years. [add more]"
     notes = " ".join(review(cv, PROFILE))
-    for part in ("phone is different", "Kubernetes", "Falconry", "“Senior Engineer”", "“Intern”",
+    for part in ("phone is different", "Kubernetes", "Falconry", "“Senior Engineer”",
+                 "“Intern Developer”",
                  "“MSc in IT”", "Pilot", ": 9.", "[add more]", "a senior role"):  # fmt: skip
         assert part in notes
     assert review(cv, None)[-1].startswith("Your profile is not saved")
@@ -212,14 +346,14 @@ def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
     content = cv["content"]
     assert content["experience"][0]["description"].split("\n") == [
         "Tuned SQL queries for 40 hotels",
-        "Built booking APIs with Python",  # Their own words, instead of the invented award.
+        "Built **booking APIs** with Python",  # Their own words, instead of the invented award.
         "Wrote to nimal@example.com every day",  # Codex left it out.
     ]
-    assert content["skills"] == ["SQL", "Python", "Harbour planning"]
+    assert content["skills"] == ["SQL", "Python", "Harbour planning (docks, ferries)", "Playwright"]
     assert content["summary"] == "Developer who builds booking APIs with Python."
     assert cv["changes"] == {
         "reworded": [
-            {"place": "Summary", "before": "Backend developer.", "after": content["summary"]}
+            {"place": "Summary", "before": plain(PERSON["summary"]), "after": content["summary"]}
         ],
         "refused": 1,
     }
@@ -242,7 +376,7 @@ def test_a_changed_line_stays_as_it_was(texts):
     result = _cv(1, PROFILE, CvDraft.model_validate(answer))
     lines = result.content.experience[0].description.split("\n")
     assert sorted(lines) == [
-        "Built booking APIs with Python",
+        "Built **booking APIs** with Python",
         "Tuned SQL queries for 40 hotels",
         "Wrote to nimal@example.com every day",
     ]
@@ -250,7 +384,7 @@ def test_a_changed_line_stays_as_it_was(texts):
 
 
 def test_a_line_can_be_reworded_or_split():
-    points = [{"line": 1, "text": "Developed Python APIs for booking"}]
+    points = [{"line": 1, "text": "Developed booking APIs in Python"}]
     points += [
         {"line": 2, "text": "Tuned SQL queries"},
         {"line": 2, "text": "Worked for 40 hotels"},
@@ -259,7 +393,7 @@ def test_a_line_can_be_reworded_or_split():
     result = _cv(1, PROFILE, CvDraft.model_validate(answer))
     assert result.changes["refused"] == 0
     assert result.content.experience[0].description.startswith(
-        "Developed Python APIs for booking\nTuned SQL queries\nWorked for 40 hotels\n"
+        "Developed **booking APIs** in Python\nTuned SQL queries\nWorked for 40 hotels\n"
     )
     assert PROFILE.experience[0].description.startswith("• Built")  # The profile is untouched.
 
@@ -295,7 +429,15 @@ def test_contact_details_are_not_sent(assisted, ai):
     for kind in ("cv", "cover_letter"):
         draft(assisted, job_id, kind)
         prompt = ai.prompts[-1].casefold()
-        for private in ("nimal", "testperson", "@example.com", "123 4567", "synthetic road"):
+        for private in (
+            "nimal",
+            "testperson",
+            "@example.com",
+            "123 4567",
+            "kamala",
+            "ruwan",
+            "111 1111",
+        ):
             assert private not in prompt
     assert sent(ai)["candidate"]["experience"][0]["lines"][1] == {
         "line": 2,
@@ -349,7 +491,7 @@ def test_documents_work_without_codex_and_keep_every_version(ready, ai):
     assert [(row["kind"], row["version"]) for row in rows] == [("cover_letter", 1), ("cv", 3)]
     assert rows[0]["company"] == "Example Ltd"
     # The profile itself never changes.
-    assert ready.get("/api/v1/profile").json()["profile"]["summary"] == "Backend developer."
+    assert ready.get("/api/v1/profile").json()["profile"]["summary"] == PERSON["summary"]
     assert ai.prompts == []
 
 

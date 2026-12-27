@@ -5,13 +5,23 @@ facts. Text it cannot place is returned as `unplaced` so that nothing disappears
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from careerpilot.profile.schema import Education, Experience, ProfileData
+from careerpilot.matching.places import is_country
+from careerpilot.profile.extract import BoldLine
+from careerpilot.profile.markup import with_bold
+from careerpilot.profile.schema import (
+    Achievement,
+    Education,
+    Experience,
+    ProfileData,
+    Project,
+    Reference,
+)
 
 HEADINGS = {
     "summary": "summary|profile|professional summary|career summary|personal profile|"
@@ -26,8 +36,11 @@ HEADINGS = {
     "certifications": "certifications|certificates|licenses & certifications|"
     "professional qualifications|courses|certifications and courses|licences & certifications",
     "languages": "languages|language skills|languages known",
-    "other": "projects|personal projects|academic projects|key projects|references|referees|"
-    "non-related referees|awards|achievements|honors|honours|publications|interests|hobbies|"
+    "projects": "projects|personal projects|academic projects|key projects|selected projects",
+    "achievements": "achievements|awards|honors|honours|awards and achievements|"
+    "awards & achievements|achievements and awards|honors and awards|honours and awards",
+    "references": "references|referees|non-related referees",
+    "other": "publications|interests|hobbies|"
     "volunteering|volunteer experience|extracurricular activities|extra-curricular activities|"
     "activities|personal details|personal information|declaration|memberships|contact|"
     "contact details|contact information|training|leadership",
@@ -112,9 +125,10 @@ class Draft(BaseModel):
     profile: dict[str, Any]
     unplaced: str
     warnings: list[str]
+    photo: str | None = None  # A PNG file as base64. Like the rest, it is not saved.
 
 
-def parse_cv(text: str) -> Draft:
+def parse_cv(text: str, bold: Sequence[BoldLine] = ()) -> Draft:
     sections, other = _split(_clean(text))
     top = sections.pop("top", [])
     warnings: list[str] = []
@@ -125,24 +139,62 @@ def parse_cv(text: str) -> Draft:
     # A phone number further down usually belongs to a referee.
     phone = PHONE.search(_without_links(contact))
     links = []
+    # Links of a project stay with the project.
+    projects_text = "\n".join(line.text for line in sections.get("projects", []))
+    project_links = {match[0] for match in LINK.finditer(projects_text)}
     for match in LINK.finditer(everything):
+        if match[0] in project_links and match[0] not in contact:
+            continue
         link = match[0].rstrip(".")
         links.append(link if link.lower().startswith("http") else f"https://{link}")
 
-    name, leftover = _name_and_rest(top)
+    name, headline, location, leftover = _name_and_rest(top)
+    summary = _join(sections.get("summary", []))
+    if not summary:
+        # Many CVs start with a paragraph that has no heading.
+        first = next((i for i, line in enumerate(leftover) if len(line) >= 80), None)
+        if first is not None:
+            summary, leftover = " ".join(leftover[first:]), leftover[:first]
+    bold_lines = {line.text for line in bold if line.words == [line.text]}
+    skills, groups = _skills(sections.get("skills", []), bold_lines)
+    scores, study_lines = _scores(sections.get("education", []))
+    projects, lost_projects = _projects(sections.get("projects", []))
+    achievements, lost_achievements = _achievements(sections.get("achievements", []))
+    references, lost_references = _references(sections.get("references", []))
     experience, lost_experience = _entries(sections.get("experience", []), _experience, ROLE)
-    education, lost_education = _entries(sections.get("education", []), _education, QUALIFICATION)
+    education, lost_education = _entries(study_lines, _education, QUALIFICATION)
+    if len(scores) == len(education) or (education and len(scores) == 1):
+        for entry, score in zip(education, scores, strict=False):
+            entry.score = score
+    else:
+        lost_education += scores
+    marks = [
+        BoldLine(_plain_line(line.text), line.words, _plain_line(line.before))
+        for line in bold
+        if line.words != [line.text]
+    ]
+    for job in experience:
+        job.description = _marked(job.description, marks)
+    for project in projects:
+        project.description = _marked(project.description, marks)
+    for achievement in achievements:
+        achievement.text = _marked(achievement.text, marks)
 
     profile = {
         "full_name": name,
         "email": email[0] if email else None,
         "phone": phone[0].strip() if phone else "",
-        "location": "",
+        "headline": headline,
+        "location": location,
         "links": list(dict.fromkeys(links)),
-        "summary": _join(sections.get("summary", [])),
-        "skills": _items(sections.get("skills", []), split_groups=True),
+        "summary": _marked(summary, marks),
+        "skills": skills,
+        "skill_groups": groups,
         "experience": [entry.model_dump() for entry in experience],
         "education": [entry.model_dump() for entry in education],
+        "projects": [project.model_dump() for project in projects],
+        "achievements": [achievement.model_dump() for achievement in achievements],
+        "references": [reference.model_dump() for reference in references],
         "certifications": _items(sections.get("certifications", [])),
         "languages": _items(sections.get("languages", []), split_groups=True),
     }
@@ -161,7 +213,8 @@ def parse_cv(text: str) -> Draft:
     ]
     if missing:
         warnings.append(f"Not found in the CV: {', '.join(missing)}. Add them if they apply.")
-    unplaced = [*leftover, *lost_experience, *lost_education, *invalid]
+    unplaced = [*leftover, *lost_experience, *lost_education, *lost_projects]
+    unplaced += [*lost_achievements, *lost_references, *invalid]
     unplaced += [line.text for line in other]
     return Draft(profile=profile, unplaced="\n".join(unplaced).strip(), warnings=warnings)
 
@@ -217,10 +270,15 @@ def _without_links(text: str) -> str:
     return LINK.sub(" ", EMAIL.sub(" ", text))
 
 
-def _name_and_rest(top: list[Line]) -> tuple[str, list[str]]:
-    """The name is normally the first line made only of a few words."""
-    name = ""
-    rest = []
+def _name_and_rest(top: list[Line]) -> tuple[str, str, str, list[str]]:
+    """Name, headline, location and the rest.
+
+    The name is normally the first line made only of a few words, and the headline a job title
+    right below it. A location is only taken from the line with the contact details, and only if
+    it names the country.
+    """
+    name = headline = location = ""
+    rest: list[str] = []
     for line in top:
         bare = re.sub(
             r"^(curriculum vitae|resume|résumé|cv)\b( of)?[\s:|-]*", "", line.text, flags=re.I
@@ -244,9 +302,181 @@ def _name_and_rest(top: list[Line]) -> tuple[str, list[str]]:
             r"\b(e-?mail|phone|mobile|tel|linkedin|github)\b\s*:?", " ", remaining, flags=re.I
         )
         remaining = re.sub(r"\s+", " ", remaining).strip(" |,;:/-–•")  # noqa: RUF001
-        if remaining:
+        if not remaining:
+            continue
+        is_title = ROLE.search(remaining) and len(remaining) <= 100 and remaining[-1] != "."
+        if name and not headline and not rest and is_title and remaining == line.text.strip():
+            headline = remaining
+        elif not location and remaining != line.text.strip() and _ends_with_country(remaining):
+            location = remaining
+        else:
             rest.append(remaining)
-    return name, rest
+    return name, headline, location, rest
+
+
+def _ends_with_country(text: str) -> bool:
+    last = text.rsplit(",", 1)[-1].strip()
+    return "," in text and len(text) <= 80 and len(last) <= 30 and is_country(last)
+
+
+def _plain_line(text: str) -> str:
+    return BULLET.sub("", text).strip()
+
+
+def _marked(text: str, marks: list[BoldLine]) -> str:
+    """Puts back the bold words, each in the printed line where it was."""
+    done = 0  # The lines come in order, so the search goes on after the last one.
+    for line, words, before in marks:
+        found = text.find(line, done) if line else -1
+        if found < 0:
+            continue
+        above = text[:found].rstrip(" •")
+        starts = not above or above.endswith("\n")
+        if starts or above.replace("**", "").endswith(before):
+            marked = with_bold(line, words)
+            text = text[:found] + marked + text[found + len(line) :]
+            done = found + len(marked)
+    return text.replace("** **", " ")
+
+
+def _skills(lines: list[Line], bold_lines: set[str]) -> tuple[list[str], list[dict[str, Any]]]:
+    """All skills, and the groups they are in: "Testing: A, B", or a bold line above "A, B"."""
+    skills: list[str] = []
+    groups: list[dict[str, Any]] = []
+    current: list[str] | None = None
+    unfinished = ""
+    for line in lines:
+        text = f"{unfinished} {line.text}".strip()
+        unfinished = ""
+        label = re.match(r"^([^:,|]{2,40}):\s*", text)
+        if label or (line.text in bold_lines and "," not in text and len(text) <= 40):
+            current = []
+            groups.append({"name": label[1] if label else text, "skills": current})
+            text = text[label.end() :] if label else ""
+        if text.endswith(",") and line is not lines[-1]:
+            unfinished = text  # The list goes on in the next line.
+            continue
+        items = [item[:100] for item in _items([Line(text)], split_groups=True)] if text else []
+        skills += items
+        if current is not None:
+            current += items
+    if unfinished:
+        skills += _items([Line(unfinished)], split_groups=True)
+    return skills, [group for group in groups if group["skills"]]
+
+
+SCORE = re.compile(r"\bC?GPA\b\s*[:=-]?\s*\d(?:\.\d+)?(?:\s*/\s*\d(?:\.\d+)?)?", re.I)
+GRADE = re.compile(r"\b(class|division|distinction|merit|honou?rs|pass)\b", re.I)
+
+
+def _scores(lines: list[Line]) -> tuple[list[str], list[Line]]:
+    """Takes "GPA: 3.5/4.0" out, so that it is not mistaken for a qualification."""
+    scores: list[str] = []
+    rest: list[Line] = []
+    for line in lines:
+        if match := SCORE.search(line.text):
+            scores.append(match[0])
+            text = (line.text[: match.start()] + line.text[match.end() :]).strip(" |,()")
+            if text:
+                rest.append(Line(text, line.bullet, line.after_gap))
+        else:
+            rest.append(line)
+    return scores, rest
+
+
+def _projects(lines: list[Line]) -> tuple[list[Project], list[str]]:
+    """Each starts with a line such as "Name | Python, SQL", followed by its description."""
+    groups: list[tuple[list[str], list[Line]]] = []
+    for line in lines:
+        is_header = _is_header(line) or bool(LINK.search(line.text))
+        starts = is_header and (not groups or (groups[-1][1] and line.after_gap))
+        if starts:
+            groups.append(([line.text], []))
+        elif groups and is_header and not groups[-1][1] and not line.after_gap:
+            groups[-1][0].append(line.text)
+        elif groups:
+            groups[-1][1].append(line)
+    known = {id(line) for _, body in groups for line in body}
+    known_text = {text for header, _ in groups for text in header}
+    lost = [line.text for line in lines if id(line) not in known and line.text not in known_text]
+    projects = []
+    for header, body in groups:
+        links = list(dict.fromkeys(link for text in header for link in LINK.findall(text)))
+        parts = [part for text in header for part in LINK.sub("", text).split("|")]
+        parts = [part.strip(" ,") for part in parts if part.strip(" ,")]
+        project = _build(
+            Project,
+            {
+                "name": parts[0] if parts else "",
+                "technologies": ", ".join(parts[1:]),
+                "links": [link if "://" in link else f"https://{link}" for link in links],
+                "description": _join(body),
+            },
+        )
+        if project:
+            projects.append(project)
+        else:
+            lost += [*header, *(line.text for line in body)]
+    return projects, lost
+
+
+def _achievements(lines: list[Line]) -> tuple[list[Achievement], list[str]]:
+    found: list[Achievement] = []
+    lost = []
+    for line in lines:
+        text, date = line.text, None
+        at_end = re.search(rf"[\s|,(-]*({_DATE})\)?$", text, re.I)
+        if at_end:
+            text, date = text[: at_end.start()].strip(), _date(at_end[1])
+        if found and not line.bullet and (not text or not line.after_gap):
+            found[-1].text = f"{found[-1].text} {text}".strip()[:500]
+            found[-1].date = found[-1].date or date
+        elif item := _build(Achievement, {"text": text, "date": date}):
+            found.append(item)
+        else:
+            lost.append(line.text)
+    return found, lost
+
+
+_CONTACT_LABEL = re.compile(r"e-?mail|phone|tel(?:ephone)?|mobile|contact(?: no)?", re.I)
+
+
+def _references(lines: list[Line]) -> tuple[list[Reference], list[str]]:
+    """People with an email address or a phone number, which end each entry."""
+    people: list[dict[str, str]] = []
+    texts: list[list[str]] = []
+    closed = True
+    for line in lines:
+        email, phone = EMAIL.search(line.text), PHONE.search(_without_links(line.text))
+        words = [line.text]
+        if email or phone:
+            # "Dr. Kamala Sample, 077 000 0000, kamala@example.com" can also be one line.
+            rest = line.text
+            for contact in (email, phone):
+                rest = rest.replace(contact[0], "|") if contact else rest
+            parts = (part.strip(" .:-\u2013()") for part in re.split(r"[,;|•·]", rest))
+            words = [part for part in parts if part and not _CONTACT_LABEL.fullmatch(part)]
+        if closed and (words or not people):
+            people.append({})
+            texts.append([])
+            closed = False
+        texts[-1] += words
+        if email or phone:
+            closed = True
+            people[-1] |= {"email": email[0]} if email else {}
+            people[-1] |= {"phone": phone[0].strip()} if phone else {}
+    found, lost = [], []
+    for person, words in zip(people, texts, strict=True):
+        values = person | {"name": words[0] if words else ""}
+        if len(words) > 1:
+            values["role"] = ", ".join(words[1:-1]) if len(words) > 2 else words[1]
+        if len(words) > 2:
+            values["organisation"] = words[-1]
+        if words and person and (reference := _build(Reference, values)):
+            found.append(reference)
+        else:
+            lost += [*words, *person.values()]
+    return found, lost
 
 
 def _join(lines: list[Line]) -> str:
@@ -382,6 +612,9 @@ def _experience(
     if not pieces:
         return None
     title, company, rest = _assign(pieces, ROLE, COMPANY)
+    if not rest and _ends_with_country(company):  # "Example Ltd, Sri Lanka"
+        company, country = company.rsplit(",", 1)
+        rest = [country.strip()]
     values = {"title": title, "company": company, "location": ", ".join(rest)}
     return _build(Experience, values | dates | {"current": now, "description": body})
 
@@ -394,8 +627,10 @@ def _education(
     title, school, rest = _assign(pieces, QUALIFICATION, SCHOOL)
     if single:  # One year next to a qualification is normally when it was finished.
         dates = {"start": None, "end": dates["start"]}
+    grade = next((part for part in rest if GRADE.search(part)), "")
+    rest = [part for part in rest if part != grade]
     details = "\n".join(part for part in (", ".join(rest), body) if part)
-    values = {"qualification": title, "institution": school, "details": details}
+    values = {"qualification": title, "institution": school, "grade": grade, "details": details}
     return _build(Education, values | dates)
 
 

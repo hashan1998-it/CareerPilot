@@ -17,6 +17,7 @@ from careerpilot.ai.provider import AIError
 from careerpilot.errors import AppError
 from careerpilot.matching.service import load_preferences
 from careerpilot.models import Company, Job, JobSource, Profile, Source
+from careerpilot.profile.markup import plain
 from careerpilot.profile.schema import ProfileData
 
 MAX_ADVERT = 15_000
@@ -86,12 +87,28 @@ def cleaner(profile: ProfileData) -> Callable[[str], str]:
     """Removes what identifies the user from a piece of the profile."""
 
     def clean(text: str) -> str:
-        text = LINK.sub("[link]", text)
+        text = LINK.sub("[link]", plain(text))
         if re.search(r"[\d,]", profile.location):  # An address, not just the name of a city.
             text = re.sub(re.escape(profile.location), "[address]", text, flags=re.I)
         return without_contacts(text, profile.full_name)[:MAX_PROFILE_TEXT]
 
     return clean
+
+
+def more_facts(profile: ProfileData, clean: Callable[[str], str]) -> dict[str, Any]:
+    """References are other people, so they are left out."""
+    return {
+        "headline": clean(profile.headline),
+        "projects": [
+            {
+                "name": clean(project.name),
+                "technologies": clean(project.technologies),
+                "description": clean(project.description),
+            }
+            for project in profile.projects
+        ],
+        "achievements": [clean(item.text) for item in profile.achievements],
+    }
 
 
 def job_data(session: Session, job_id: int | None) -> dict[str, Any]:
@@ -120,10 +137,13 @@ def job_data(session: Session, job_id: int | None) -> dict[str, Any]:
                 "institution": clean(entry.institution),
                 "start": entry.start,
                 "end": entry.end,
+                "grade": clean(entry.grade),
+                "score": clean(entry.score),
                 "details": clean(entry.details),
             }
             for entry in profile.education
         ],
+        **more_facts(profile, clean),
         "certifications": [clean(name) for name in profile.certifications],
         "languages": [clean(name) for name in profile.languages],
         "may_work_in": wishes.eligibility.countries,

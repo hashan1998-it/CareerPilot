@@ -1,7 +1,9 @@
+import base64
+import contextlib
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request, UploadFile
+from fastapi import APIRouter, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +15,7 @@ from careerpilot.matching.service import load_preferences
 from careerpilot.models import Preferences, Profile
 from careerpilot.profile.extract import MAX_FILE_BYTES, extract_text
 from careerpilot.profile.parse import Draft, parse_cv
+from careerpilot.profile.photo import round_photo
 from careerpilot.profile.schema import PreferencesData, ProfileData
 
 router = APIRouter()
@@ -24,6 +27,7 @@ class SavedProfile(BaseModel):
     version: int
     updated_at: datetime | None
     profile: ProfileData | None
+    has_photo: bool
 
 
 class ProfileUpdate(BaseModel):
@@ -46,8 +50,11 @@ def _row_for_update(session: Session) -> Profile:
 
 def _saved(row: Profile | None) -> SavedProfile:
     if row is None or row.version == 0:
-        return SavedProfile(version=0, updated_at=None, profile=None)
+        return SavedProfile(
+            has_photo=bool(row and row.photo), version=0, updated_at=None, profile=None
+        )
     return SavedProfile(
+        has_photo=row.photo is not None,
         version=row.version,
         updated_at=row.updated_at,
         profile=ProfileData.model_validate(row.verified_json),
@@ -87,9 +94,42 @@ def import_cv(file: UploadFile) -> Draft:
     if len(data) > MAX_FILE_BYTES:
         raise AppError(413, "too_large", "Choose a file smaller than 10 MB.")
     extracted = extract_text(data)
-    draft = parse_cv(extracted.text)
+    draft = parse_cv(extracted.text, extracted.bold)
+    if extracted.photo:
+        with contextlib.suppress(AppError):
+            draft.photo = base64.b64encode(round_photo(extracted.photo)).decode()
     draft.warnings[:0] = extracted.warnings
     return draft
+
+
+@router.get("/profile/photo")
+def read_photo(session: SessionDep) -> Response:
+    row = _row(session)
+    if row is None or row.photo is None:
+        raise AppError(404, "not_found", "There is no photo.")
+    return Response(row.photo, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.put("/profile/photo")
+def save_photo(file: UploadFile, session: SessionDep) -> SavedProfile:
+    data = file.file.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise AppError(413, "too_large", "Choose a file smaller than 10 MB.")
+    photo = round_photo(data)
+    begin_write(session)
+    row = _row_for_update(session)
+    row.photo = photo
+    session.commit()
+    return _saved(row)
+
+
+@router.delete("/profile/photo")
+def remove_photo(session: SessionDep) -> SavedProfile:
+    begin_write(session)
+    row = _row_for_update(session)
+    row.photo = None
+    session.commit()
+    return _saved(row)
 
 
 @router.get("/preferences")

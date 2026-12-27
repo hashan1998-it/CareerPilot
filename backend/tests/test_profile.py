@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from careerpilot.app import create_app
+from careerpilot.profile.schema import ProfileData
 
 PROFILE = {
     "full_name": "Nimal Testperson",
@@ -48,7 +49,7 @@ def put(client, profile, version=0):
 
 
 def test_nothing_is_saved_at_first(client):
-    empty = {"version": 0, "updated_at": None, "profile": None}
+    empty = {"version": 0, "updated_at": None, "profile": None, "has_photo": False}
     assert client.get("/api/v1/profile").json() == empty
     preferences = client.get("/api/v1/preferences").json()
     assert preferences["roles"] == []
@@ -62,7 +63,7 @@ def test_profile_and_preferences_survive_a_restart(config):
         assert client.put("/api/v1/preferences", json=PREFERENCES).status_code == 200
     with TestClient(create_app(config), base_url=config.url) as client:
         saved = client.get("/api/v1/profile").json()
-        assert saved["profile"] == PROFILE
+        assert saved["profile"] == ProfileData.model_validate(PROFILE).model_dump(mode="json")
         assert saved["updated_at"].endswith("Z")
         assert client.get("/api/v1/preferences").json() == PREFERENCES
 

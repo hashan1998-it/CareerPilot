@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 
 from careerpilot.ai.output import Output
 from careerpilot.ai.provider import AIError
-from careerpilot.ai.reports import advert_data, cleaner, saved_profile
+from careerpilot.ai.reports import advert_data, cleaner, more_facts, saved_profile
 from careerpilot.documents.content import letter
-from careerpilot.documents.facts import Evidence, strings
-from careerpilot.documents.files import lines
+from careerpilot.documents.facts import Evidence, facts_text
 from careerpilot.documents.store import Draft
 from careerpilot.errors import AppError
 from careerpilot.models import Company, Job
+from careerpilot.profile.markup import BOLD, lines, plain, with_bold
 from careerpilot.profile.schema import ProfileData
 
 MAX_LINE = 1_000
@@ -62,10 +62,13 @@ def draft_data(session: Session, job_id: int | None) -> dict[str, Any]:
                 "qualification": clean(study.qualification),
                 "institution": clean(study.institution),
                 "end": study.end,
+                "grade": clean(study.grade),
+                "score": clean(study.score),
                 "details": clean(study.details),
             }
             for study in profile.education
         ],
+        **more_facts(profile, clean),
         "certifications": [clean(name) for name in profile.certifications],
         "languages": [clean(name) for name in profile.languages],
     }
@@ -127,20 +130,24 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
     reworded: list[dict[str, str]] = []
     refused = 0
 
-    everything = profile.model_dump(mode="json", exclude={"links", "email", "phone", "full_name"})
-    summary = " ".join(answer.summary.split())
-    if summary and summary != profile.summary:
-        if len(summary) <= 2_000 and Evidence(
-            "\n".join(strings(everything)), profile.skills
-        ).supports(summary):
-            reworded.append({"place": "Summary", "before": profile.summary, "after": summary})
-            cv.summary = summary
+    summary = " ".join(plain(answer.summary).split())
+    if summary and summary != plain(profile.summary):
+        if len(summary) <= 2_000 and Evidence(facts_text(profile), profile.skills).supports(
+            summary
+        ):
+            reworded.append(
+                {"place": "Summary", "before": plain(profile.summary), "after": summary}
+            )
+            cv.summary = with_bold(summary, BOLD.findall(profile.summary))
         else:
             refused += 1
 
     own = {skill.casefold(): skill for skill in profile.skills}
     first = [own[name.casefold()] for name in answer.skills if name.casefold() in own]
-    cv.skills = list(dict.fromkeys([*first, *profile.skills]))
+    order = list(dict.fromkeys([*first, *profile.skills]))
+    cv.skills = order
+    for group in cv.skill_groups:
+        group.skills = sorted(group.skills, key=order.index)
 
     points: dict[int, list[Point]] = {}
     for entry in answer.experience:
@@ -149,13 +156,14 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
         source = lines(job.description)
         wanted: dict[int, list[str]] = {}
         for point in points.get(number, []):
-            if 1 <= point.line <= len(source) and (text := " ".join(point.text.split())):
+            if 1 <= point.line <= len(source) and (text := " ".join(plain(point.text).split())):
                 wanted.setdefault(point.line, []).append(text)
         result = []
         for line_number, texts in wanted.items():
-            line = source[line_number - 1]
+            marked = source[line_number - 1]
+            line = plain(marked)
             if texts == [line]:
-                result.append(line)
+                result.append(marked)
                 continue
             evidence = Evidence(line, names_to_spot=profile.skills)
             if (
@@ -165,9 +173,9 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
                 or any(_mostly_new(text, line) for text in texts)
             ):
                 refused += 1
-                result.append(line)
+                result.append(marked)
                 continue
-            result += texts
+            result += [with_bold(text, BOLD.findall(marked)) for text in texts]
             reworded.append(
                 {
                     "place": ", ".join(p for p in (job.title, job.company) if p),

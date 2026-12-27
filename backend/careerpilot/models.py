@@ -77,6 +77,7 @@ class Profile(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     verified_json: Mapped[dict[str, Any]]
     version: Mapped[int] = mapped_column(default=1)
+    photo: Mapped[bytes | None]  # See careerpilot/profile/photo.py.
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 

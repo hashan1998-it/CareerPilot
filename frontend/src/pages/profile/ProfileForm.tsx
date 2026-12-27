@@ -5,8 +5,11 @@ import {
   ApiError,
   type CvDraft,
   importCv,
+  PHOTO_ADDRESS,
   type Profile,
+  removePhoto,
   type SavedProfile,
+  savePhoto,
   saveProfile,
 } from "../../api";
 import {
@@ -22,8 +25,12 @@ import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 
 /** What the CV did not mention keeps its current value. */
-function withDraft(current: Profile, draft: Profile): Profile {
-  const found = Object.entries(draft).filter(([, value]) => value !== null && value.length > 0);
+function withDraft(current: Profile, draft: CvDraft["profile"]): Profile {
+  const found = Object.entries(draft).filter(
+    ([key, value]) =>
+      // New skills also replace the old groups.
+      (value !== null && value.length > 0) || (key === "skill_groups" && draft.skills.length > 0),
+  );
   return { ...current, ...Object.fromEntries(found) };
 }
 
@@ -76,6 +83,7 @@ export function ProfileForm({
           }}
         />
         {draft && <DraftNotes draft={draft} />}
+        <PhotoSection initial={initial.has_photo} fromCv={draft?.photo ?? null} />
       </div>
 
       <form
@@ -176,6 +184,98 @@ function ImportCv({
         <FileUp aria-hidden />
         {reading ? "Reading your CV…" : "Choose a CV file"}
       </Button>
+      {error && (
+        <Alert variant="destructive" className="mt-3">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+    </Section>
+  );
+}
+
+const fromBase64 = (text: string) =>
+  new Blob([Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0))], { type: "image/png" });
+
+/** Unlike the form, a photo is saved as soon as it is chosen. */
+function PhotoSection({ initial, fromCv }: { initial: boolean; fromCv: string | null }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [exists, setExists] = useState(initial);
+  const [change, setChange] = useState(0); // Makes the browser load the new picture.
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(action: () => Promise<SavedProfile>, done: string) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setExists((await action()).has_photo);
+      setChange((count) => count + 1);
+      toast(done);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title="Photo">
+      <div className="flex flex-wrap items-center gap-4">
+        {exists && (
+          <img
+            src={`${PHOTO_ADDRESS}?change=${change}`}
+            alt="You, as printed on your CV"
+            className="size-20 rounded-full border"
+          />
+        )}
+        <div className="min-w-0 flex-1 space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Optional. It is printed on your CVs, stays on this PC and is never sent to Codex.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {fromCv && (
+              <Button
+                type="button"
+                aria-busy={busy}
+                onClick={() => void run(() => savePhoto(fromBase64(fromCv)), "Photo saved.")}
+              >
+                Use the photo from this CV
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              aria-busy={busy}
+              onClick={() => input.current?.click()}
+            >
+              {exists ? "Choose another photo" : "Choose a photo"}
+            </Button>
+            {exists && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-busy={busy}
+                onClick={() => void run(removePhoto, "Photo removed.")}
+              >
+                Remove photo
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        aria-label="Photo file"
+        accept="image/png,image/jpeg"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void run(() => savePhoto(file), "Photo saved.");
+        }}
+      />
       {error && (
         <Alert variant="destructive" className="mt-3">
           <AlertDescription>{error}</AlertDescription>

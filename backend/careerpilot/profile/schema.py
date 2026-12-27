@@ -46,6 +46,7 @@ Line = Annotated[str, _text(200)]
 RequiredLine = Annotated[str, _text(200, 1)]
 Item = Annotated[str, _text(100, 1)]
 Block = Annotated[str, _text(10_000)]
+Links = Annotated[list[Annotated[str, _text(500), AfterValidator(_web_link)]], Field(max_length=20)]
 Email = Annotated[str, _text(200), AfterValidator(_email)]
 PartialDate = Annotated[str, _text(200), AfterValidator(_partial_date)]
 Items = Annotated[list[Item], Field(max_length=200), AfterValidator(_unique)]
@@ -86,23 +87,64 @@ class Experience(Period):
 class Education(Period):
     qualification: RequiredLine
     institution: Line = ""
+    grade: Line = ""  # Such as "Second Class Upper Division".
+    score: Line = ""  # Such as "GPA: 3.5/4.0".
     details: Block = ""
 
 
+class Project(Strict):
+    name: RequiredLine
+    technologies: Line = ""
+    links: Links = []
+    description: Block = ""
+
+
+class SkillGroup(Strict):
+    name: Item
+    skills: Items = []
+
+
+class Achievement(Strict):
+    text: Annotated[str, _text(500, 1)]
+    date: PartialDate | None = None
+
+
+class Reference(Strict):
+    """Somebody else's details. They are printed on the CV and never sent to the AI."""
+
+    name: RequiredLine
+    role: Line = ""
+    organisation: Line = ""
+    email: Email | None = None
+    phone: Line = ""
+
+
 class ProfileData(Strict):
+    """In the summary, descriptions and achievements, **two stars** mark bold words."""
+
     full_name: RequiredLine
+    headline: Line = ""
+    show_photo: bool = True  # If there is one. It is stored next to the profile.
     email: Email | None = None
     phone: Line = ""
     location: Line = ""
-    links: Annotated[
-        list[Annotated[str, _text(500), AfterValidator(_web_link)]], Field(max_length=20)
-    ] = []
+    links: Links = []
     summary: Block = ""
-    skills: Items = []
+    skills: Items = []  # All of them, including those in a group.
+    skill_groups: Annotated[list[SkillGroup], Field(max_length=30)] = []
     experience: Annotated[list[Experience], Field(max_length=50)] = []
     education: Annotated[list[Education], Field(max_length=50)] = []
+    projects: Annotated[list[Project], Field(max_length=50)] = []
     certifications: Items = []
     languages: Items = []
+    achievements: Annotated[list[Achievement], Field(max_length=50)] = []
+    references: Annotated[list[Reference], Field(max_length=10)] = []
+
+    @model_validator(mode="after")
+    def _skills_include_groups(self) -> "ProfileData":
+        grouped = [skill for group in self.skill_groups for skill in group.skills]
+        self.skills = _unique([*grouped, *self.skills])
+        return self
 
 
 class Salary(Strict):

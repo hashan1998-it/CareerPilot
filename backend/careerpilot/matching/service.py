@@ -149,7 +149,12 @@ class MatchingService:
             current = self._current(session)
             if current is None or current.key != basis.key:
                 return 0  # The profile or preferences changed in the meantime.
-            jobs = session.scalars(select(Job).where(Job.id.in_(scored))).all()
+            # Another thread may have stored the same scores already.
+            jobs = session.scalars(
+                select(Job)
+                .outerjoin(Match, Match.job_id == Job.id)
+                .where(Job.id.in_(scored), _outdated(basis.key))
+            ).all()
             unchanged = [job.id for job in jobs if facts(job) == scored[job.id]]
             session.execute(delete(Match).where(Match.job_id.in_(unchanged)))
             session.add_all(

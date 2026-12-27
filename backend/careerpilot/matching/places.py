@@ -62,6 +62,10 @@ def country(text: str) -> str:
     return _ALIASES.get(words, words)
 
 
+def is_country(text: str) -> bool:
+    return country(text) in _KNOWN
+
+
 def region_allows(text: str, countries: set[str]) -> bool | None:
     """Whether a region such as "US Only" includes one of the countries. None means unclear."""
     region = country(text).removesuffix(" only")

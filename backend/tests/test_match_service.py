@@ -10,6 +10,7 @@ from test_matching import DEVELOPER, WISHES
 
 from careerpilot.discovery.adapters import _countries
 from careerpilot.matching import service
+from careerpilot.matching.service import facts
 from careerpilot.models import Job, Match
 
 
@@ -193,3 +194,18 @@ def test_the_sources_country_list_decides(app, sites):  # noqa: F811
     assert item["match"]["eligibility"] == "fail"
     with Session(app.app.state.engine) as session:
         assert len(session.scalars(select(Job)).one().allowed_countries) == 3
+
+
+def test_a_slower_thread_does_not_store_the_same_scores_again(client):
+    save_profile(client)
+    settle(client)
+    job_id = add(client)
+    settle(client)
+    matching = client.app.state.matching
+    with Session(matching.engine) as session:
+        before = session.scalar(select(Match.id).where(Match.job_id == job_id))
+        basis = matching._current(session)
+        scored = {job_id: facts(session.get(Job, job_id))}
+    assert matching._store(basis, scored, {job_id: basis.matcher.score(scored[job_id])}) == 0
+    with Session(matching.engine) as session:
+        assert session.scalar(select(Match.id).where(Match.job_id == job_id)) == before

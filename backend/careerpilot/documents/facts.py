@@ -10,9 +10,11 @@ from typing import Any
 
 from careerpilot.documents.content import Content, Letter
 from careerpilot.matching.skills import finder, implied, own_skills
-from careerpilot.profile.schema import ProfileData
+from careerpilot.profile.markup import plain
+from careerpilot.profile.schema import Education, ProfileData
 
 PLACEHOLDER = re.compile(r"\[[^\[\]\n]{1,200}\]")
+_MONTH = re.compile(r"\b(\d{4})-\d\d\b")  # The 10 of 2016-10 does not support "10 years".
 _NUMBER_WORDS = dict(
     zip(
         "two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty "
@@ -95,6 +97,13 @@ class Evidence:
         )
 
 
+def facts_text(profile: ProfileData) -> str:
+    """Everything the profile says about the user's work, for comparing."""
+    private = {"links", "email", "phone", "full_name", "references"}
+    text = plain("\n".join(strings(profile.model_dump(mode="json", exclude=private))))
+    return _MONTH.sub(r"\1", text)
+
+
 def _same(value: str) -> str:
     return " ".join(value.casefold().split())
 
@@ -114,7 +123,7 @@ def review(content: Content, profile: ProfileData | None, context: Iterable[str]
         if written[key] and _same(written[key]) != _same(known[key] or ""):
             notes.append(f"The {label} is different from the one in your profile.")
 
-    source = "\n".join([*strings({k: v for k, v in known.items() if k != "links"}), *context])
+    source = "\n".join([facts_text(profile), *context])
     evidence = Evidence(source, profile.skills)
     if isinstance(content, Letter):
         # The date and "Dear Hiring Manager" are not claims about the user.
@@ -123,10 +132,13 @@ def review(content: Content, profile: ProfileData | None, context: Iterable[str]
         _review_entries(content, profile, notes)
         text = "\n".join(
             [
+                content.headline,
                 content.summary,
                 *content.skills,
                 *(f"{job.title}\n{job.description}" for job in content.experience),
                 *(study.details for study in content.education),
+                *(strings([p.model_dump(exclude={"links"}) for p in content.projects])),
+                *(item.text for item in content.achievements),
             ]
         )
         extra = [
@@ -138,7 +150,7 @@ def review(content: Content, profile: ProfileData | None, context: Iterable[str]
         ]
         if extra:
             notes.append(f"Skills that are not in your profile: {', '.join(extra)}.")
-    text = PLACEHOLDER.sub(" ", text)
+    text = PLACEHOLDER.sub(" ", plain(text))
     if skills := evidence.missing_skills(text):
         notes.append(f"Mentioned, but not in your profile: {', '.join(skills)}.")
     if found := evidence.missing_numbers(text):
@@ -146,6 +158,10 @@ def review(content: Content, profile: ProfileData | None, context: Iterable[str]
     if claims := evidence.missing_claims(text):
         notes.append(f"Your profile does not mention {', or '.join(claims)}.")
     return notes
+
+
+def _study(study: Education) -> tuple[str, str, str, str]:
+    return study.qualification, study.institution, study.grade, study.score
 
 
 def _review_entries(content: ProfileData, profile: ProfileData, notes: list[str]) -> None:
@@ -157,16 +173,24 @@ def _review_entries(content: ProfileData, profile: ProfileData, notes: list[str]
             notes.append(
                 f"The title, company or dates of “{job.title}” are different from your profile."
             )
-    studies = {
-        (_same(s.qualification), _same(s.institution), s.start, s.end) for s in profile.education
-    }
+    studies = {(*map(_same, _study(s)), s.start, s.end) for s in profile.education}
     for study in content.education:
-        key = (_same(study.qualification), _same(study.institution), study.start, study.end)
+        key = (*map(_same, _study(study)), study.start, study.end)
         if key not in studies:
             notes.append(f"“{study.qualification}” is different from your profile, or not in it.")
     for label, written, known in (
         ("Certifications", content.certifications, profile.certifications),
         ("Languages", content.languages, profile.languages),
+        (
+            "Achievements",
+            [plain(item.text) for item in content.achievements],
+            [plain(item.text) for item in profile.achievements],
+        ),
+        (
+            "References",
+            [person.name for person in content.references],
+            [person.name for person in profile.references],
+        ),
     ):
         own = {_same(name) for name in known}
         if new := [name for name in written if _same(name) not in own]:

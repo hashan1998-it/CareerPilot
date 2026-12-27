@@ -33,6 +33,12 @@ const CV = {
   education: [],
   certifications: [],
   languages: [],
+  headline: "",
+  show_photo: true,
+  skill_groups: [],
+  projects: [],
+  achievements: [],
+  references: [],
 };
 const LETTER = {
   full_name: "Nimal Testperson",

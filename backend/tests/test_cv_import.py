@@ -43,7 +43,9 @@ def test_simple_pdf(client):
     assert degree["qualification"] == "BSc (Hons) in Information Technology"
     assert degree["institution"] == "University of Examples"
     assert (degree["start"], degree["end"]) == ("2018", "2022")
-    assert "Kamala Sample" in draft["unplaced"]
+    (referee,) = profile["references"]
+    assert (referee["name"], referee["phone"]) == ("Dr. Kamala Sample", "+94 71 111 1111")
+    assert referee["email"] == "kamala@example.org"
     assert "Colombo" in draft["unplaced"]  # Shown to the user, not guessed to be the location.
     assert draft["warnings"] == []
 
@@ -209,3 +211,33 @@ def test_import_saves_nothing(client, config, tmp_path, monkeypatch):
     assert client.get("/api/v1/profile").json()["profile"] is None
     stored = [path.name for path in config.data_dir.rglob("*") if path.is_file()]
     assert all(name.startswith("careerpilot.db") for name in stored)
+
+
+def test_no_line_about_a_referee_is_lost():
+    text = """Nimal Testperson
+
+References
+Available on request
+"""
+    assert "Available on request" in parse_cv(text).unplaced
+    text = """Nimal Testperson
+
+References
+kamala@example.org
+Ruwan Sample
+Lead Engineer
+Example Ltd
+Email: ruwan@example.org
+Phone: +94 77 222 2222
+Tharu Sample, Manager, Example Hotels - +94 77 333 3333
+"""
+    draft = parse_cv(text)
+    found = [
+        (r["name"], r["role"], r["organisation"], r["email"], r["phone"])
+        for r in draft.profile["references"]
+    ]
+    assert found == [
+        ("Ruwan Sample", "Lead Engineer", "Example Ltd", "ruwan@example.org", "+94 77 222 2222"),
+        ("Tharu Sample", "Manager", "Example Hotels", None, "+94 77 333 3333"),
+    ]
+    assert "kamala@example.org" in draft.unplaced

@@ -22,7 +22,7 @@ from careerpilot.documents.facts import review
 from careerpilot.documents.files import FileFormat, file_name, preview, to_docx, to_pdf
 from careerpilot.documents.store import Draft, add_version
 from careerpilot.errors import AppError
-from careerpilot.models import AITask, Company, Document, Job
+from careerpilot.models import AITask, Company, Document, Job, Profile
 
 router = APIRouter()
 Origin = Literal["profile", "codex", "edited"]
@@ -93,6 +93,10 @@ def _job(session: Session, job_id: int) -> tuple[Job, Company | None]:
     return job, session.get(Company, job.company_id) if job.company_id else None
 
 
+def _photo(session: Session) -> bytes | None:
+    return session.scalar(select(Profile.photo).order_by(Profile.id).limit(1))
+
+
 def _document(session: Session, document_id: int) -> Document:
     document = session.get(Document, document_id)
     if document is None:
@@ -124,7 +128,7 @@ def _detail(session: Session, document: Document) -> DocumentDetail:
     context = [job.title, *([company.name] if company else [])]
     return DocumentDetail(
         **_row(document, job, company),
-        content=document.content_json,
+        content=content.model_dump(mode="json"),  # With the fields added since.
         changes=document.changes_json,
         notes=review(content, profile, context),
         versions=[Version.model_validate(version) for version in versions],
@@ -228,7 +232,7 @@ def save_document(document_id: int, body: Edit, session: SessionDep) -> Document
 @router.get("/documents/{document_id}/preview")
 def preview_document(document_id: int, session: SessionDep) -> Preview:
     document = _document(session, document_id)
-    total, pictures = preview(parse(document.kind, document.content_json))
+    total, pictures = preview(parse(document.kind, document.content_json), _photo(session))
     pages = [f"data:image/png;base64,{base64.b64encode(p).decode()}" for p in pictures]
     return Preview(total=total, pages=pages)
 
@@ -239,7 +243,8 @@ def download_document(document_id: int, format: FileFormat, session: SessionDep)
     _, company = _job(session, document.job_id)
     content = parse(document.kind, document.content_json)
     title = f"{TITLES[document.kind]} {content.full_name}"
-    data = to_pdf(content, title) if format == "pdf" else to_docx(content, title)
+    make = to_pdf if format == "pdf" else to_docx
+    data = make(content, title, _photo(session))
     name = file_name(content.full_name, TITLES[document.kind], company.name if company else "")
     return Response(
         data,

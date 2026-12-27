@@ -3,6 +3,7 @@
 import io
 
 import docx
+import pymupdf
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from reportlab.lib.pagesizes import A4
@@ -148,3 +149,10 @@ def text_docx(text: str) -> bytes:
     for line in text.splitlines():
         document.add_paragraph(line)
     return _save(document)
+
+
+def photo() -> bytes:
+    """A plain picture instead of a person."""
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 300, 200))
+    pixmap.set_rect(pixmap.irect, (120, 150, 200))
+    return pixmap.tobytes("png")

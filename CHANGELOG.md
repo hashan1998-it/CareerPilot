@@ -37,3 +37,6 @@ Add CVs and cover letters for each job: started from the profile or drafted by C
 
 ## Fix: stopping with Ctrl+C (2026-12-27)
 CareerPilot now ends with a short message instead of an error report.
+
+## CV design (2026-12-27)
+CVs now have the design of the owner's own CV, with a photo, headline, projects, grouped skills, achievements, references, bold words and links. The import and the profile page know these details too. The database moves to version 0006 after an automatic backup.

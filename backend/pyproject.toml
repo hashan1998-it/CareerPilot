@@ -48,7 +48,7 @@ strict = true
 packages = ["careerpilot"]
 
 [[tool.mypy.overrides]]
-module = ["careerpilot.profile.extract", "careerpilot.documents.files"]
+module = ["careerpilot.profile.extract", "careerpilot.documents.files", "careerpilot.profile.photo"]
 disallow_untyped_calls = false  # PyMuPDF is only partly typed.
 
 [tool.pytest.ini_options]

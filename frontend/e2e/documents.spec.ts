@@ -49,6 +49,17 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
         description: "Built booking APIs with Python\nTuned SQL queries for 40 hotels",
       },
     ],
+    headline: "Synthetic Engineer (Python)",
+    skill_groups: [{ name: "Languages", skills: ["Python", "SQL"] }],
+    projects: [
+      {
+        name: "Ferry Finder",
+        links: ["https://ferry.example.com/a-long-address-that-has-to-fit-on-a-small-screen"],
+        description: "Built a **timetable** with Python",
+      },
+    ],
+    achievements: [{ text: "An invented prize", date: "2018-06" }],
+    references: [{ name: "Kamala Sample", email: "kamala@example.com" }],
   };
   const saved = await page.request.put("/api/v1/profile", {
     headers: { Origin: baseURL! },
@@ -64,7 +75,7 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
   await cv.getByRole("link", { name: "Open the CV" }).click();
   await expect(page.getByText(/found nothing that differs/)).toBeVisible();
   await expect(page.getByText(/kept in 1 place,/)).toBeVisible(); // The invented award.
-  await expect(page.getByLabel("Description")).toHaveValue(
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
     "Tuned SQL queries for 40 hotels\nBuilt booking APIs with Python",
   );
 
