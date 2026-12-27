@@ -8,4 +8,6 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - Employer job feeds include old postings; Workday employers are unverified. See report section 9.
 - ITPro.lk covers IT and technology roles only, and its RSS and REST data have no expiry date.
 - Starlette warns that `httpx` support in its test client is deprecated; tests still pass.
-- No candidate CV supplied; synthetic fixtures will be used.
+- CV import has only been tested with synthetic CVs. Unusual layouts can put details in the wrong field, so the user must check the draft.
+- Scanned CVs are refused with an explanation; there is no text recognition for images.
+- Section headings are recognised in English only.

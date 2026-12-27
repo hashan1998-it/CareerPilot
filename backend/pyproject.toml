@@ -9,10 +9,19 @@ dependencies = [
     "sqlalchemy>=2.1,<3",
     "alembic>=1.20,<2",
     "pydantic>=2.14,<3",
+    "pymupdf>=2.3,<3",
+    "python-docx>=1.2,<2",
+    "python-multipart>=0.0.37",
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.2", "httpx>=0.29", "ruff", "mypy"]
+dev = [
+    "pytest>=9.2",
+    "httpx>=0.29",
+    "ruff",
+    "mypy",
+    "reportlab>=5.2.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -36,5 +45,10 @@ select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
 strict = true
 packages = ["careerpilot"]
 
+[[tool.mypy.overrides]]
+module = "careerpilot.profile.extract"
+disallow_untyped_calls = false  # PyMuPDF is only partly typed.
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]

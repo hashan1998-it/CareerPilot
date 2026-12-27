@@ -1,7 +1,7 @@
 # CareerPilot AI
 Personal, local-first job search assistant for one user, with Sri Lanka as the first market. It runs only on this computer.
 
-**Status:** the foundation and app shell (Phases 01 and 02) are built. CV import, job discovery, matching, documents and tracking are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Status:** the foundation, app shell, CV import and profile (Phases 01 to 03) are built. Job discovery, matching, documents and tracking are not built yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Install and start (Windows)
 You need [uv](https://docs.astral.sh/uv/) and Node.js 22.12 or newer (24 or 26 also work).

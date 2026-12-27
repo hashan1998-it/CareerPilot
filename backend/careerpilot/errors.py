@@ -12,8 +12,27 @@ log = logging.getLogger(__name__)
 CODES = {404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large"}
 
 
+class AppError(Exception):
+    """An expected problem. The message is shown to the user."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
 def error_response(status: int, code: str, message: str, details: Any = None) -> JSONResponse:
     return JSONResponse({"code": code, "message": message, "details": details}, status)
+
+
+def _problem(error: Any) -> str:
+    match error["type"]:
+        case "string_too_short" | "missing":
+            return "This is required"
+        case "string_too_long":
+            return f"Use at most {error['ctx']['max_length']} characters"
+        case "too_long":
+            return f"Use at most {error['ctx']['max_length']} entries"
+    return str(error["msg"]).removeprefix("Value error, ")
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -23,10 +42,14 @@ def install_error_handlers(app: FastAPI) -> None:
             exc.status_code, CODES.get(exc.status_code, "http_error"), str(exc.detail)
         )
 
+    @app.exception_handler(AppError)
+    async def expected(_request: Request, exc: AppError) -> JSONResponse:
+        return error_response(exc.status, exc.code, exc.message)
+
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, exc: RequestValidationError) -> JSONResponse:
         # Leave out the submitted values: they can contain personal data.
-        details = [{"field": list(e["loc"]), "problem": e["msg"]} for e in exc.errors()]
+        details = [{"field": list(e["loc"]), "problem": _problem(e)} for e in exc.errors()]
         return error_response(422, "invalid_input", "Some values are not valid.", details)
 
     @app.exception_handler(Exception)

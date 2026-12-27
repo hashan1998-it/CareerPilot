@@ -13,3 +13,6 @@ Add the local backend, database schema and migrations, launcher, configuration, 
 ## Phase 02 app shell (2026-12-27)
 Add navigation, the dashboard, Settings with light and dark themes, shared components and browser tests.
 Move the interface to shadcn components.
+
+## Phase 03 CV import and profile (2026-12-27)
+Add CV import from PDF and Word files, the editable profile and job preferences. Nothing is saved until the user confirms it.

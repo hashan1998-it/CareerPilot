@@ -6,6 +6,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from careerpilot.config import Config
 from careerpilot.errors import error_response
 
+MAX_BODY_BYTES = 11 * 1024 * 1024  # A little above the largest upload, a 10 MB CV.
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # The sonner toast library adds this fixed stylesheet itself and cannot use a nonce.
 # Upgrading sonner changes the hash; the browser tests then fail and print the new one.
@@ -70,5 +71,16 @@ class LocalOnlyMiddleware:
         reason = self._rejection(scope["method"], Headers(scope=scope))
         if reason:
             await error_response(403, "forbidden", reason)(scope, receive, send_with_headers)
+            return
+        # Check the size before anything is written to a temporary file.
+        headers = Headers(scope=scope)
+        length = headers.get("content-length", "0")
+        if "transfer-encoding" in headers or not length.isdigit():
+            error = error_response(411, "length_required", "The size of the request is missing.")
+            await error(scope, receive, send_with_headers)
+            return
+        if int(length) > MAX_BODY_BYTES:
+            error = error_response(413, "too_large", "Choose a file smaller than 10 MB.")
+            await error(scope, receive, send_with_headers)
             return
         await self.app(scope, receive, send_with_headers)

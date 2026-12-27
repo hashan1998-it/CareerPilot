@@ -72,6 +72,10 @@
   * {
     @apply border-border;
   }
+  html {
+    /* Keeps a focused field clear of the save bar at the bottom of long forms. */
+    scroll-padding-bottom: 6rem;
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }

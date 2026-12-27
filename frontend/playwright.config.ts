@@ -17,6 +17,7 @@ export default defineConfig({
   projects: [
     { name: "shell", testMatch: "shell.spec.ts" },
     { name: "saved-settings", testMatch: "theme.spec.ts", dependencies: ["shell"] },
+    { name: "profile", testMatch: "profile.spec.ts", dependencies: ["saved-settings"] },
   ],
   use: { baseURL: `http://127.0.0.1:${port}`, channel: "msedge" },
   webServer: {

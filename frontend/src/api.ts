@@ -28,8 +28,83 @@ export interface Dashboard {
   sources: SourceHealth[];
 }
 
+export interface Experience {
+  title: string;
+  company: string;
+  location: string;
+  start: string | null;
+  end: string | null;
+  current: boolean;
+  description: string;
+}
+
+export interface Education {
+  qualification: string;
+  institution: string;
+  start: string | null;
+  end: string | null;
+  details: string;
+}
+
+export interface Profile {
+  full_name: string;
+  email: string | null;
+  phone: string;
+  location: string;
+  links: string[];
+  summary: string;
+  skills: string[];
+  experience: Experience[];
+  education: Education[];
+  certifications: string[];
+  languages: string[];
+}
+
+/** Version 0 without a profile means that nothing has been confirmed yet. */
+export interface SavedProfile {
+  version: number;
+  updated_at: string | null;
+  profile: Profile | null;
+}
+
+export interface CvDraft {
+  profile: Profile;
+  unplaced: string;
+  warnings: string[];
+}
+
+export type WorkMode = "onsite" | "hybrid" | "remote";
+
+export interface Preferences {
+  roles: string[];
+  locations: string[];
+  work_modes: WorkMode[];
+  salary: { minimum: number; currency: string; period: "month" | "year" } | null;
+  eligibility: { countries: string[]; willing_to_relocate: boolean | null };
+}
+
+/** Problems by field, for example `experience.0.title`. */
+export type FieldErrors = Record<string, string>;
+
 /** An error whose message is safe and useful to show to the user. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  readonly fields: FieldErrors;
+
+  constructor(message: string, fields: FieldErrors = {}) {
+    super(message);
+    this.fields = fields;
+  }
+}
+
+function fieldErrors(details: unknown): FieldErrors {
+  if (!Array.isArray(details)) return {};
+  return Object.fromEntries(
+    (details as { field: (string | number)[]; problem: string }[]).map((detail) => [
+      detail.field.slice(1).join("."), // Without the leading "body".
+      detail.problem,
+    ]),
+  );
+}
 
 async function request<T>(path: string, init: RequestInit = {}, accept: number[] = []): Promise<T> {
   let response: Response;
@@ -46,8 +121,11 @@ async function request<T>(path: string, init: RequestInit = {}, accept: number[]
     throw new ApiError("CareerPilot sent a reply that could not be read.");
   }
   if (!response.ok && !accept.includes(response.status)) {
-    const message = (body as { message?: unknown } | null)?.message;
-    throw new ApiError(typeof message === "string" ? message : "Something went wrong.");
+    const { message, details } = (body ?? {}) as { message?: unknown; details?: unknown };
+    throw new ApiError(
+      typeof message === "string" ? message : "Something went wrong.",
+      fieldErrors(details),
+    );
   }
   return body as T;
 }
@@ -56,9 +134,26 @@ async function request<T>(path: string, init: RequestInit = {}, accept: number[]
 export const getHealth = (signal: AbortSignal) => request<Health>("/health", { signal }, [503]);
 export const getDashboard = (signal: AbortSignal) => request<Dashboard>("/dashboard", { signal });
 export const getSettings = (signal: AbortSignal) => request<Settings>("/settings", { signal });
-export const saveSettings = (settings: Settings) =>
-  request<Settings>("/settings", {
+export const getProfile = (signal: AbortSignal) => request<SavedProfile>("/profile", { signal });
+export const getPreferences = (signal: AbortSignal) =>
+  request<Preferences>("/preferences", { signal });
+
+const put = <T>(path: string, body: unknown) =>
+  request<T>(path, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(settings),
+    body: JSON.stringify(body),
   });
+
+export const saveSettings = (settings: Settings) => put<Settings>("/settings", settings);
+export const saveProfile = (version: number, profile: Profile) =>
+  put<SavedProfile>("/profile", { version, profile });
+export const savePreferences = (preferences: Preferences) =>
+  put<Preferences>("/preferences", preferences);
+
+/** Reads a CV on this PC and proposes details. Nothing is saved. */
+export function importCv(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return request<CvDraft>("/profile/import", { method: "POST", body });
+}
