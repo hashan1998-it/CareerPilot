@@ -1,0 +1,34 @@
+from typing import Literal
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from careerpilot.db import current_revision
+
+router = APIRouter()
+
+
+class Health(BaseModel):
+    app: Literal["careerpilot"] = "careerpilot"
+    version: str
+    status: Literal["ok", "degraded"]
+    database: Literal["ok", "unavailable"]
+    schema_revision: str | None
+
+
+@router.get("/health", responses={503: {"model": Health}})
+def health(request: Request, response: Response) -> Health:
+    engine = request.app.state.engine
+    version = request.app.version
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1 FROM settings LIMIT 1"))
+        revision = current_revision(engine)
+    except SQLAlchemyError:
+        response.status_code = 503
+        return Health(
+            version=version, status="degraded", database="unavailable", schema_revision=None
+        )
+    return Health(version=version, status="ok", database="ok", schema_revision=revision)

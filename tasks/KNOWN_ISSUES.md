@@ -7,5 +7,5 @@ Details: docs/PHASE_00_FEASIBILITY.md.
 - TopJobs, XpressJobs, LinkedIn, ikman, Indeed and Wellfound have no confirmed automatic access at present.
 - Employer job feeds include old postings; Workday employers are unverified. See report section 9.
 - ITPro.lk covers IT and technology roles only, and its RSS and REST data have no expiry date.
-- The frontend toolchain has not been installed or built together.
+- Starlette warns that `httpx` support in its test client is deprecated; tests still pass.
 - No candidate CV supplied; synthetic fixtures will be used.

@@ -1,4 +1,4 @@
 # Current sprint
-Phase 00 only. Investigation and report complete (docs/PHASE_00_FEASIBILITY.md). Awaiting owner approval; Phase 01 has not started.
+Phase 01 (foundation): implementation complete; see PROJECT_STATUS.md for test results. Next: Phase 02 (navigation, dashboard, reusable UI).
 
-Assigned development agent: Claude Code. Codex live checks only as authorized in Phase 00.
+Assigned development agent: Claude Code. Codex stays unused until Phase 06.

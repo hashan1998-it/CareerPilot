@@ -1,12 +1,23 @@
 # Project status
-**Current phase: 01, foundation, in progress.** Phase 00 was approved by the owner on 2026-12-27.
+**Current phase: 01, foundation, complete (2026-12-27).** Next: Phase 02, navigation, dashboard and reusable UI. Phase 00 was approved by the owner on 2026-12-27.
 
 Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 
 ## Next steps
-1. Owner reviews the report and approves or changes the decisions in section 6.
-2. Owner checks the ChatGPT usage page for plan limits and any credit balance.
-3. After approval: initialise local Git, then Phase 01 from tasks/BACKLOG.md.
+1. Phase 02 from tasks/BACKLOG.md: responsive, accessible app shell with the sidebar in docs/UI_UX.md.
+2. Owner, before Phase 04: list of preferred employers; optional permission requests to TopJobs, XpressJobs and ikman.
+3. Owner, before Phase 06: check the ChatGPT usage page for plan limits and any credit balance.
+
+## What exists
+- `backend/`: FastAPI app bound to 127.0.0.1, SQLite in WAL mode, Alembic migration 0001 with all 16 specified tables, health and settings endpoints, localhost request checks, launcher.
+- `frontend/`: React status page only. The app shell is Phase 02.
+- `setup.cmd`, `start.cmd`, `check.py`: install, launch and quality gate.
+
+## Implementation notes
+- Migrations are atomic, run with foreign keys off, and back up an existing database first. A database from a newer version is refused.
+- User data lives in `%LOCALAPPDATA%\CareerPilot`, outside the repository.
+- `discovery_interval_hours` is stored but has no effect until the Phase 04 scheduler exists.
+- `setup.cmd` replaces `frontend/node_modules`; stop the Vite dev server first.
 
 ## Findings
 - Codex CLI 0.180.0 works non-interactively on the ChatGPT login. The read-only sandbox alone does not isolate it; tools must be disabled explicitly.
@@ -25,7 +36,15 @@ Report: [docs/PHASE_00_FEASIBILITY.md](docs/PHASE_00_FEASIBILITY.md)
 None for Phase 01. Later: employer list for career pages, and separate approval for any inbox access.
 
 ## Commands and results
-Live checks were ad hoc and ran outside the repository; results are in sections 2 to 4 of the report. No automated test suite exists yet.
+Phase 00 live checks are in sections 2 to 4, 8 and 9 of the report. Phase 01, run on 2026-12-27:
+
+| Command | Result |
+|---|---|
+| `python check.py` | All 9 checks passed: lint, format and type checks, 43 backend tests, 4 frontend tests, production build |
+| `setup.cmd` in a clean copy | Passed in 8 s with warm download caches |
+| `start.cmd --no-browser` in that copy, opened in headless Edge | Health OK, page rendered, listening on 127.0.0.1 only |
+
+The launcher tests start real processes and confirm that settings survive a forced kill and restart. No live job source or Codex call was made in Phase 01. The backend tests show one upstream deprecation warning about `httpx` in Starlette's test client.
 
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.

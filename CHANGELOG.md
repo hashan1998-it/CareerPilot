@@ -6,3 +6,6 @@ Switch primary development agent to Claude Code; preserve Release 1 scope and Co
 
 ## Phase 00 feasibility (2026-12-27)
 Add the feasibility report and update project status. No application code.
+
+## 0.1.0: Phase 01 foundation (2026-12-27)
+Add the local backend, database schema and migrations, launcher, configuration, status page and quality checks.
