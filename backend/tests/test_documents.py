@@ -365,6 +365,13 @@ def test_changed_facts_are_noticed():
 # Drafts
 
 
+def test_only_cv_drafts_use_the_chosen_model(assisted, ai):
+    job_id = add(assisted)
+    draft(assisted, job_id)
+    draft(assisted, job_id, "cover_letter")
+    assert ai.models[-2:] == [("gpt-6.2-sol", "medium"), (None, "low")]
+
+
 def test_unsupported_wording_is_refused_and_nothing_is_lost(assisted, ai):
     job_id = add(assisted)
     assert draft(assisted, job_id)["status"] == "completed"

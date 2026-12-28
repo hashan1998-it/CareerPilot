@@ -73,8 +73,15 @@ class Provider(Protocol):
 
     def health(self) -> Health: ...
 
-    def ask(self, prompt: str, schema: dict[str, Any], cancel: threading.Event) -> Answer:
-        """Raises AIError or Cancelled."""
+    def ask(
+        self,
+        prompt: str,
+        schema: dict[str, Any],
+        cancel: threading.Event,
+        model: str | None = None,
+        effort: str = "low",
+    ) -> Answer:
+        """Without a model it is the usual one. Raises AIError or Cancelled."""
         ...
 
 

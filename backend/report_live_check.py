@@ -129,7 +129,13 @@ for name, facts in data.items():
     kind = KINDS[name]
     print(f"\n=== {name}")
     try:
-        answer = provider.ask(kind.prompt(facts), strict_schema(kind.output), threading.Event())
+        answer = provider.ask(
+            kind.prompt(facts),
+            strict_schema(kind.output),
+            threading.Event(),
+            kind.model,
+            kind.effort,
+        )
         report = kind.check(facts, kind.output.model_validate_json(answer.text))
     except (AIError, ValueError) as exc:
         failed = True

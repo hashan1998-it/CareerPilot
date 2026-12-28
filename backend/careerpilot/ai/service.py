@@ -185,7 +185,9 @@ class AIService:
                 # The profile or the advert may have changed while the task was waiting.
                 key = self._key(task.kind, data)
                 to_draft = kind.prepare(session, task.job_id) if kind.prepare else None
-            answer = self.provider.ask(kind.prompt(data), strict_schema(kind.output), cancel)
+            answer = self.provider.ask(
+                kind.prompt(data), strict_schema(kind.output), cancel, kind.model, kind.effort
+            )
             try:
                 parsed = kind.output.model_validate_json(answer.text)
             except ValidationError as exc:
@@ -239,7 +241,8 @@ class AIService:
             session.commit()
 
     def _key(self, kind: str, data: dict[str, object]) -> str:
-        parts = [kind, KINDS[kind].version, self.provider.model, data]
+        model = KINDS[kind].model or self.provider.model
+        parts = [kind, KINDS[kind].version, model, data]
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 

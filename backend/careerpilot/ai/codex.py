@@ -111,7 +111,14 @@ class CodexProvider:
         )  # fmt: skip
         return done.stdout + done.stderr
 
-    def ask(self, prompt: str, schema: dict[str, Any], cancel: threading.Event) -> Answer:
+    def ask(
+        self,
+        prompt: str,
+        schema: dict[str, Any],
+        cancel: threading.Event,
+        model: str | None = None,
+        effort: str = "low",
+    ) -> Answer:
         if len(prompt) > MAX_PROMPT_CHARACTERS:
             raise AIError("too_large")
         # Checked every time: the user may have updated Codex or signed in differently.
@@ -128,7 +135,8 @@ class CodexProvider:
             schema_file.write_text(json.dumps(schema), encoding="utf-8")
             work = folder / "work"
             work.mkdir()
-            return self._run([*command, *arguments(work, schema_file)], work, prompt, cancel)
+            options = arguments(work, schema_file, model, effort)
+            return self._run([*command, *options], work, prompt, cancel)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
@@ -185,12 +193,16 @@ class CodexProvider:
                 stream.close()
 
 
-def arguments(folder: Path, schema: Path) -> list[str]:
+def arguments(
+    folder: Path, schema: Path, model: str | None = None, effort: str = "low"
+) -> list[str]:
     options = [
         "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
         "--sandbox", "read-only", "--web-search", "disabled", "--no-subagents",
-        "--no-read-memories", "--effort", "low", "-c", 'approval_policy="never"',
+        "--no-read-memories", "--effort", effort, "-c", 'approval_policy="never"',
     ]  # fmt: skip
+    if model:
+        options += ["--model", model]
     for feature in DISABLED:
         options += ["--disable", feature]
     return [*options, "-C", str(folder), "--output-schema", str(schema), "--json", "-"]

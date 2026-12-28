@@ -179,6 +179,7 @@ class FakeAI:
     def __init__(self):
         self.prompts = []
         self.schemas = []
+        self.models = []
         self.replies = []  # Answers, or problem codes as AIError. Empty: the usual answer.
         self.health_report = Health("0.0.0")
         self.hold = threading.Event()  # Clear it to keep requests running.
@@ -188,8 +189,9 @@ class FakeAI:
     def health(self):
         return self.health_report
 
-    def ask(self, prompt, schema, cancel):
+    def ask(self, prompt, schema, cancel, model=None, effort="low"):
         self.prompts.append(prompt)
+        self.models.append((model, effort))
         self.schemas.append(schema)
         self.started.set()
         while not self.hold.wait(0.01):

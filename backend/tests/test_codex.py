@@ -62,10 +62,19 @@ def test_a_run_is_locked_down_and_leaves_nothing_behind(provider, tmp_path, monk
     assert args[args.index("--web-search") + 1] == "disabled"
     disabled = {args[n + 1] for n, arg in enumerate(args) if arg == "--disable"}
     assert disabled >= {"shell_tool", "unified_exec", "view_image", "apps", "plugins"}
+    assert "--model" not in args
+    assert args[args.index("--effort") + 1] == "low"
     assert {"--ephemeral", "--ignore-user-config", "--ignore-rules"} <= set(args)
     assert call["files"] == []  # An empty working folder...
     assert Path(call["cwd"]).is_relative_to(tmp_path / "ai")
     assert list((tmp_path / "ai").iterdir()) == []  # ...that is removed afterwards.
+
+
+def test_a_task_can_name_its_model_and_effort(provider, tmp_path):
+    provider().ask("Synthetic", SCHEMA, threading.Event(), "some-model", "medium")
+    args = json.loads((tmp_path / "record.json").read_text("utf-8"))["args"]
+    assert args[args.index("--model") + 1] == "some-model"
+    assert args[args.index("--effort") + 1] == "medium"
 
 
 @pytest.mark.parametrize(

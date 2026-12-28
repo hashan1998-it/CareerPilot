@@ -66,6 +66,8 @@ class Kind:
     # For documents. Called before the request, because the profile may change while it runs.
     # What it returns turns the checked answer into a document.
     prepare: Callable[[Session, int | None], Callable[[dict[str, Any]], Draft]] | None = None
+    model: str | None = None  # None: what Codex uses by default for this account.
+    effort: str = "low"
 
     def prompt(self, data: dict[str, Any]) -> str:
         text = json.dumps(data, ensure_ascii=False, indent=1)
@@ -80,10 +82,14 @@ class ConnectionTest(Output):
     skills: list[str] = Field(max_length=20)
 
 
+CV_MODEL = "gpt-6.2-sol"  # The owner's choice. Codex must offer it to the account.
+
 KINDS: dict[str, Kind] = {
     "job_report": Kind(1, JOB_INSTRUCTIONS, JobReport, job_data, check_job),
     "company_report": Kind(1, COMPANY_INSTRUCTIONS, CompanyReport, company_data, check_company),
-    "cv_draft": Kind(6, CV_INSTRUCTIONS, CvDraft, cv_data, check_cv, prepare_cv),
+    "cv_draft": Kind(
+        6, CV_INSTRUCTIONS, CvDraft, cv_data, check_cv, prepare_cv, CV_MODEL, "medium"
+    ),
     "letter_draft": Kind(1, LETTER_INSTRUCTIONS, LetterDraft, draft_data, prepare=prepare_letter),
     "interview_prep": Kind(1, PREP_INSTRUCTIONS, InterviewPrep, job_data, check_prep),
     "interview_feedback": Kind(
