@@ -32,6 +32,7 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useLoad } from "../../useLoad";
+import { CvReview } from "./CvReview";
 import { askToDelete, describe, KINDS } from "./format";
 
 export function DocumentPage() {
@@ -144,6 +145,7 @@ function Editor({ document }: { document: CareerDocument }) {
         </Alert>
       )}
       <Notes notes={document.notes} />
+      {document.kind === "cv" && <CvReview document={document} />}
       {document.changes && (
         <>
           <Terms terms={document.changes.terms ?? []} />
@@ -289,8 +291,8 @@ function Terms({ terms }: { terms: Term[] }) {
     <Section title="Match with the advert">
       <div className="space-y-4 text-sm">
         <p>
-          This CV covers {shown.length + reworded.length} of the {terms.length} things that matter
-          most in the advert.
+          Keyword check covers {shown.length + reworded.length} of the {terms.length} things that matter
+          most in the advert. This counts mentions and matching phrases.
         </p>
         {shown.length > 0 && (
           <div>
@@ -521,7 +523,7 @@ function Preview({ id, isCv }: { id: number; isCv: boolean }) {
   const [state, retry] = useLoad(load);
   return (
     <Loaded state={state} retry={retry}>
-      {({ total, pages, room }) => (
+      {({ total, pages, room, extracted }) => (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {total === 1 ? "1 page" : `${total} pages`}, as in the PDF. The Word file has the same
@@ -540,6 +542,11 @@ function Preview({ id, isCv }: { id: number; isCv: boolean }) {
               it only with something that helps for this job.
             </p>
           )}
+          {isCv && extracted && <details className="rounded-md border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Check PDF text and reading order</summary>
+            <p className="my-2 text-muted-foreground">Extracted from the preview pages. Check headings, dates and special characters before applying.</p>
+            <pre className="whitespace-pre-wrap break-words">{extracted}</pre>
+          </details>}
           {pages.map((page, index) => (
             <img
               key={index}

@@ -108,6 +108,15 @@ function Body({
         details, address and links.
         {latest && " Starting again adds a new version and keeps the others."}
       </p>
+      {kind === "cv" && !!data.prompts?.length && (
+        <div className="rounded-lg border p-4">
+          <p className="font-medium">Before you draft</p>
+          <ul className="my-2 list-disc space-y-1 pl-5">
+            {data.prompts.map((prompt, index) => <li key={index}>{prompt}</li>)}
+          </ul>
+          <Link className={LINK} to="/profile">Add verified details to your profile</Link>
+        </div>
+      )}
       {data.draft_unavailable ? (
         <p>{data.draft_unavailable}</p>
       ) : (

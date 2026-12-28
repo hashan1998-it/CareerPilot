@@ -17,6 +17,8 @@ import re
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
+from pydantic import Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from careerpilot.ai.output import Output
@@ -30,13 +32,15 @@ from careerpilot.ai.reports import (
     strings,
     tokens,
 )
-from careerpilot.documents.content import letter
+from careerpilot.documents.content import cv as cv_copy
+from careerpilot.documents.content import letter, parse
 from careerpilot.documents.facts import Evidence, facts_text
+from careerpilot.documents.files import room
 from careerpilot.documents.store import Draft
 from careerpilot.errors import AppError
-from careerpilot.models import Company, Job
+from careerpilot.models import Company, Document, Job
 from careerpilot.profile.markup import BOLD, lines, plain, with_bold
-from careerpilot.profile.schema import Experience, ProfileData, Project
+from careerpilot.profile.schema import Experience, ProfileData, Project, SkillGroup
 
 MAX_LINE = 1_000
 MAX_LINES_TOTAL = 20_000
@@ -159,15 +163,34 @@ class Ask(Output):
     question: str
 
 
+class SkillCategory(Output):
+    name: Literal[
+        "Languages",
+        "Backend",
+        "Databases",
+        "Frontend",
+        "Testing",
+        "Cloud",
+        "Security",
+        "Development tools",
+        "AI tools",
+        "Other",
+    ]
+    skills: list[str]
+
+
 class Term(Output):
+    priority: Literal["required", "core", "preferred", "unspecified"] = "unspecified"
     term: str
     profile_quote: str | None
 
 
 class CvDraft(Output):
+    categories: list[SkillCategory] = Field(default_factory=list)
     terms: list[Term]
     title: str
     focus: list[str]
+    first_section: Literal["experience", "projects", "education", "skills"]
     summary: str
     skills: list[str]
     experience: list[Reworded]
@@ -184,7 +207,7 @@ the candidate fits. You present the evidence better; you never make evidence.
 
 1. Read the advert. What problem is this person hired to solve? Separate real requirements from \
 marketing, benefits and boilerplate.
-- terms: the eight to twelve things that decide who gets an interview: first what is mandatory, \
+- terms: up to twelve things that decide who gets an interview: first what is mandatory, \
 then the main duties, then what is an advantage. Copy each one exactly from the advert, in one to \
 four words. Leave out general phrases such as "team player". profile_quote: a short passage \
 copied exactly from one candidate field that proves it, also when it says so in other words, such \
@@ -192,7 +215,9 @@ as a BSc for a bachelor's degree. Null if nothing proves it; related is not enou
 does not prove TypeScript, Docker does not prove Kubernetes, using an API does not prove building \
 one.
 
-2. Weigh the evidence. Paid work counts more than an internship, that more than a personal or \
+2. Weigh the evidence. Rank direct evidence for the vacancy's core work first. \
+A directly relevant project can carry more weight than unrelated paid work. When evidence is \
+similarly relevant, paid work counts more than an internship, that more than a personal or \
 study project, and that more than a skill that is only listed. Recent and measured counts more.
 
 3. Choose. The candidate keeps the full version, so this CV needs only what helps for this job.
@@ -206,22 +231,30 @@ candidate has little paid work.
 - leave_out_skills: skills that have nothing to do with this job or only repeat another skill, \
 copied exactly. Never a relevant skill that was used in paid work.
 If in doubt, keep it.
+- first_section: what the CV shows first after the summary, where the strongest evidence for this \
+job belongs. "experience" when paid work supplies the strongest relevant evidence. \
+"education" if the advert makes a \
+degree or certificate that the candidate has central, or if the candidate has just finished \
+studying and has little paid work. "projects" if the projects prove much more for this job than \
+the paid work, as for a career changer.
 
 4. Write.
 - title: one of the candidate's own job titles, or the title in their headline, whichever is \
 closest to the advert. Copy it exactly. focus: the two or three of the candidate's own skills \
 that matter most for the advert, copied exactly: core technologies, not office or planning tools.
-- summary: two to four sentences, 40 to 60 words, without "I". First who the candidate is, with \
-the experience closest to the job. Then the strongest proof for the most important terms: \
-something specific that was done, with its number or result if candidate has one. Show both \
-technical skill and commercial experience, as far as candidate has them. Each sentence must prove \
+- summary: two or three lines on the page, 40 to 60 words, without "I". First who the \
+candidate is, with the experience closest to the job. Then the strongest proof for the most \
+important terms: something specific that was done, with its number or result if candidate has \
+one. Show both technical skill and commercial experience, as far as candidate has them. \
+Each sentence must prove \
 something the advert asks for. Leave out details that the advert does not ask for; they stay in \
 the lines below. Use a personal project only for an important term that nothing else proves, call \
 it one, and do not describe its features. Do not use the same main verb in two sentences. Do not \
 end with a weak or narrow detail and do not list the skills again. Do not name the employer, say \
 what the candidate seeks, describe their character or promise anything. If it could stand on a \
 hundred other CVs, write it again. Do not work out a number of years. Do not mention what the \
-candidate lacks.
+candidate lacks. If it could only repeat the lines below, answer with an empty text, and the CV \
+has no summary.
 - skills: the candidate's own skills, copied exactly, the most relevant to the advert first: core \
 engineering skills, then tools for planning, office work and communication.
 - experience and projects: new wording for the lines you keep. "job", "project" and "line" are \
@@ -262,8 +295,26 @@ first. section, number and line say which line it is. Never suggest an answer.
 
 Before you answer, read everything once more as an editor. Is each sentence natural, correct \
 English without a needless word? Would a stranger understand what each project is for? Is the \
-strongest true achievement in the summary or in the first lines of the latest job? And could the \
-candidate defend each sentence in the interview with what the data says? If not, correct it."""
+strongest job-relevant evidence near the top of the CV? And could the \
+candidate defend each sentence in the interview with what the data says? If not, correct it.
+
+Final editorial pass. Apply these rules before returning the revised draft.
+- Mark each term priority required for explicit minimums, core for duties, preferred for bonuses.
+Use unspecified for ambiguous terms. Never infer practical use just from a tool list.
+- Lead the summary with the strongest matching action, product and verified scope. Keep the
+official title in the headline. Pick complementary focus skills, avoiding synonyms. Skip broad
+industry introductions. Give a concise synthesis instead of copying sentences from bullets.
+- Lead each role with its relevant contribution. Put the product or business purpose before
+library names. Keep the original level of ownership. When one project line contains separate
+contributions, split it into distinct supported points with the same line number. Retain useful
+specifics about validation, tests, access control or outcomes when stated. Ask for missing purpose.
+- For a technical role return categories grouping exact candidate skills by function, in vacancy
+order. Use Languages for programming languages. Use [] for unrelated occupations. Never rename
+a skill or add a technology. Omit redundant editors and generic tools unless relevant.
+- Choose skills first when the advert primarily screens for a stack across several jobs.
+- Check for repeated claims across summary and bullets. Keep the most specific version. Preserve
+unique evidence even when it has no metric. Never turn familiarity with an assistant into a
+claim about building software with it."""
 
 
 def _stems(text: str) -> set[str]:
@@ -298,10 +349,41 @@ def _empty(text: str, source: str) -> bool:
 def prepare_cv(session: Session, job_id: int | None) -> Callable[[dict[str, Any]], Draft]:
     _, profile = saved_profile(session)
 
+    choices = _own_choices(session, job_id)
+
     def to_draft(answer: dict[str, Any]) -> Draft:
-        return _cv(job_id or 0, profile, CvDraft.model_validate(answer))
+        return _cv(job_id or 0, profile, CvDraft.model_validate(answer), choices)
 
     return to_draft
+
+
+def _own_choices(session: Session, job_id: int | None) -> dict[str, Any]:
+    """How the user made the CV for this job look, so that a new draft looks the same.
+
+    Starting again from the profile also starts again with its choices."""
+    last = session.scalar(
+        select(Document)
+        .where(
+            Document.job_id == job_id,
+            Document.kind == "cv",
+            Document.origin.in_(("edited", "profile")),
+        )
+        .order_by(Document.version.desc())
+        .limit(1)
+    )
+    if last is None or last.origin != "edited":
+        return {}
+    content = parse("cv", last.content_json)
+    return content.model_dump(
+        include={
+            "show_photo",
+            "first_section",
+            "cv_theme",
+            "section_order",
+            "hidden_sections",
+            "academic_awards",
+        }
+    )
 
 
 class _Rewording:
@@ -385,9 +467,20 @@ def _headline(profile: ProfileData, answer: CvDraft) -> str:
     return profile.headline
 
 
-def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
-    cv = profile.model_copy(deep=True)
+def _cv(
+    job_id: int, profile: ProfileData, answer: CvDraft, choices: dict[str, Any] | None = None
+) -> Draft:
+    cv = cv_copy(profile).model_copy(update=choices or {})
     work = _Rewording(profile)
+    decided = cv.first_section != "auto"  # By the user.
+    filled = {
+        "skills": cv.skills,
+        "experience": cv.experience,
+        "projects": cv.projects,
+        "education": cv.education or cv.certifications,
+    }
+    if not decided and filled[answer.first_section]:
+        cv.first_section = answer.first_section
 
     cv.headline = _headline(profile, answer)
     summary = " ".join(plain(answer.summary).split())
@@ -399,6 +492,9 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
             cv.summary = with_bold(summary, BOLD.findall(profile.summary))
         else:
             work.refused += 1
+    elif not summary and cv.summary:
+        work.leave_out("Summary", cv.summary)
+        cv.summary = ""
 
     own = {skill.casefold(): skill for skill in profile.skills}
     first = [own[name.casefold()] for name in answer.skills if name.casefold() in own]
@@ -424,6 +520,24 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
             gone.get(("experience", number), set()),
         )
     _leave_out_skills(cv, answer, work)
+    if answer.categories:
+        remaining = dict.fromkeys(cv.skills)
+        grouped: dict[str, list[str]] = {}
+        for category in answer.categories:
+            for skill in category.skills:
+                if skill in remaining:
+                    grouped.setdefault(category.name, []).append(skill)
+                    del remaining[skill]
+        if grouped:
+            for group in cv.skill_groups:
+                for skill in group.skills:
+                    if skill in remaining:
+                        grouped.setdefault(group.name, []).append(skill)
+                        del remaining[skill]
+            if len(grouped) <= 30:
+                cv.skill_groups = [
+                    SkillGroup(name=name, skills=skills) for name, skills in grouped.items()
+                ]
     unwanted = {number for number in answer.leave_out_projects if 1 <= number <= len(cv.projects)}
     if len(unwanted) == len(cv.projects):
         unwanted = set()
@@ -445,18 +559,68 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
         work.changes.insert(
             0, {"place": "Headline", "before": profile.headline, "after": cv.headline}
         )
+    if not decided and cv.first_section in ("projects", "education", "skills"):
+        work.note("First section", "Automatic", cv.first_section.capitalize())
     questions = _questions(cv, profile, answer, unwanted, work.left_out)
     ranked = [entry.project for entry in answer.projects if 1 <= entry.project <= len(cv.projects)]
     ranked = list(dict.fromkeys([*ranked, *range(1, len(cv.projects) + 1)]))
     cv.projects = [cv.projects[number - 1] for number in ranked if number not in unwanted]
-    changes = {
+    # Restore a high-priority source line only if it fills a gap and fits on one page.
+    priorities = [term.term for term in answer.terms if term.priority in ("required", "core")]
+    if priorities and work.left_out:
+        _restore_evidence(cv, priorities, work)
+    # A second pass compares the accepted wording after fact checks and fallbacks.
+    if summary and plain(cv.summary) == summary and summary != plain(profile.summary):
+        bullets = {tokens(line) for text in _descriptions(cv) for line in lines(text)}
+        sentences = re.split(r"(?<=[.!?])\s+", plain(cv.summary))
+        kept = [sentence for sentence in sentences if tokens(sentence) not in bullets]
+        if kept and len(kept) < len(sentences):
+            cv.summary = with_bold(" ".join(kept), BOLD.findall(cv.summary))
+            for change in work.changes:
+                if change["place"] == "Summary":
+                    change["after"] = plain(cv.summary)
+    changes: dict[str, Any] = {
         "reworded": work.changes,
         "refused": work.refused,
         "terms": coverage([(item.term, item.profile_quote) for item in answer.terms], cv),
         "questions": questions,
         "left_out": work.left_out,
     }
+    for row, term in zip(changes["terms"], answer.terms, strict=True):
+        if term.priority != "unspecified":
+            row["priority"] = term.priority
     return Draft(job_id, "cv", cv, "codex", changes)
+
+
+def _restore_evidence(cv: ProfileData, priorities: list[str], work: _Rewording) -> None:
+    entries: list[tuple[str, Experience | Project]] = []
+    if "experience" not in cv.hidden_sections:
+        entries.extend((_place(job), job) for job in cv.experience)
+    if "projects" not in cv.hidden_sections:
+        entries.extend((project.name, project) for project in cv.projects)
+    for item in work.left_out.copy():
+        if item["place"] in {"Summary", "Projects", "Skills"}:
+            continue
+        targets = [entry for name, entry in entries if name == item["place"]]
+        if len(targets) != 1:
+            continue
+        described = tokens(" ".join(entry.description for _, entry in entries))
+        if not any(
+            quoted(term, tokens(item["text"])) and not quoted(term, described)
+            for term in priorities
+        ):
+            continue
+        target = targets[0]
+        original = target.description
+        expanded = original + "\n" + item.get("marked", item["text"])
+        if len(expanded) > 10000:
+            continue
+        target.description = expanded
+        if room(cv, single_page=True) < 2:
+            target.description = original
+            continue
+        work.left_out.remove(item)
+        break
 
 
 def _descriptions(cv: ProfileData) -> list[str]:
@@ -470,6 +634,11 @@ def _place(job: Experience) -> str:
 def coverage(terms: list[tuple[str, str | None]], cv: ProfileData) -> list[dict[str, Any]]:
     """Which of the advert's terms the CV shows: in the same words, as a known skill, or in other
     words. For the last one Codex names the passage, and it has to be in the CV."""
+    if cv.hidden_sections:
+        hidden: dict[str, Any] = {key: "" if key == "summary" else [] for key in cv.hidden_sections}
+        if "skills" in hidden:
+            hidden["skill_groups"] = []
+        cv = cv.model_copy(update=hidden)
     text = facts_text(cv)
     words, evidence = tokens(text), Evidence(text, cv.skills)
     return [
@@ -541,6 +710,8 @@ def _closest(source: str, texts: list[str]) -> str:
 
 
 def _is_back(item: dict[str, Any], cv: ProfileData) -> bool:
+    if item["place"] == "Summary":
+        return bool(cv.summary)
     if item["place"] == "Projects":
         return item["text"] in [project.name for project in cv.projects]
     if item["place"] == "Skills":
@@ -558,10 +729,15 @@ def after_edit(changes: dict[str, Any] | None, cv: ProfileData) -> dict[str, Any
     if not changes or not (changes.get("terms") or changes.get("left_out")):
         return None
     texts = {plain(line) for text in _descriptions(cv) for line in lines(text)}
+    original = changes.get("terms", [])
+    updated = coverage([(t["term"], t.get("proof")) for t in original], cv)
+    for new, old in zip(updated, original, strict=True):
+        if "priority" in old:
+            new["priority"] = old["priority"]
     return {
         "reworded": [],
         "refused": 0,
-        "terms": coverage([(t["term"], t.get("proof")) for t in changes.get("terms", [])], cv),
+        "terms": updated,
         "questions": [item for item in changes.get("questions", []) if item["line"] in texts],
         "left_out": [item for item in changes.get("left_out", []) if not _is_back(item, cv)],
     }

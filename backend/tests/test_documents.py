@@ -20,7 +20,7 @@ from careerpilot.ai.drafts import CvDraft, _cv, after_edit
 from careerpilot.documents.content import Letter, letter, parse
 from careerpilot.documents.facts import Evidence, numbers, review
 from careerpilot.documents.files import file_name, preview, room, rows, to_docx, to_pdf
-from careerpilot.models import AITask, Company, Job
+from careerpilot.models import AITask, Company, Document, Job
 from careerpilot.profile.extract import extract_text
 from careerpilot.profile.markup import plain
 from careerpilot.profile.photo import round_photo
@@ -87,7 +87,6 @@ PERSON = {
     "certifications": ["Example Cloud Certificate"],
     "languages": ["Sinhala", "English"],
     "achievements": [{"text": "**Dean's List** for an invented year", "date": "2018-06"}],
-    "show_references": True,
     "references": [
         {
             "name": "Dr. Kamala Sample",
@@ -186,17 +185,62 @@ def test_a_cv_can_be_imported_again_without_losing_a_fact(client):
     """Every section, bold words, links behind words, columns and the photo."""
     pdf = to_pdf(PROFILE, "x", round_photo(cvs.photo()))
     draft = client.post("/api/v1/profile/import", files={"file": ("cv.pdf", pdf)}).json()
-    expected = PROFILE.model_dump(mode="json", exclude={"show_photo", "show_references"})
-    assert draft["profile"] == expected
+    expected = PROFILE.model_dump(
+        mode="json",
+        exclude={
+            "show_photo",
+            "first_section",
+            "cv_theme",
+            "section_order",
+            "hidden_sections",
+            "academic_awards",
+        },
+    )
+    assert draft["profile"] == expected | {"references": []}  # They are not on the CV.
     assert (draft["unplaced"], draft["warnings"]) == ("", [])
     assert base64.b64decode(draft["photo"]).startswith(b"\x89PNG")
+
+
+def test_navy_theme_reaches_preview_and_both_exports():
+    cv = PROFILE.model_copy(update={"cv_theme": "navy"})
+    with pymupdf.open(stream=to_pdf(cv, "CV"), filetype="pdf") as pdf:
+        spans = [
+            span
+            for block in pdf[0].get_text("dict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+        ]
+        assert any(
+            span["color"] == 0x17365D and cv.full_name.upper() == span["text"] for span in spans
+        )
+
+    word = docx.Document(io.BytesIO(to_docx(cv, "CV")))
+    assert str(word.paragraphs[0].runs[0].font.color.rgb) == "17365D"
+    assert preview(cv)[1] != preview(PROFILE)[1]
 
 
 def test_links_work_in_the_pdf():
     with pymupdf.open(stream=to_pdf(PROFILE, "x"), filetype="pdf") as opened:
         links = {link["uri"]: link["from"] for link in opened[0].get_links()}
-    assert len(links) == 6
+    assert len(links) == 4
     assert links["https://ferry.example.com/"].width > 40  # All of "Live demo".
+
+
+def test_profile_portfolio_link_keeps_its_url_in_both_exports():
+    url = "https://designer.example.com/work"
+    cv = PROFILE.model_copy(update={"links": [*PROFILE.links, url]})
+    with pymupdf.open(stream=to_pdf(cv, "CV"), filetype="pdf") as pdf:
+        # MuPDF may extract the rendered tf ligature under its glyph name.
+        assert "Portfolio" in pdf[0].get_text().replace("\u019e", "tf")
+        assert url not in pdf[0].get_text()
+        assert any(link.get("uri") == url for link in pdf[0].get_links())
+
+    word = docx.Document(io.BytesIO(to_docx(cv, "CV")))
+    assert any(
+        link.text == "Portfolio" and link.url == url
+        for paragraph in word.paragraphs
+        for link in paragraph.hyperlinks
+    )
 
 
 def test_the_photo_can_be_left_out():
@@ -225,9 +269,9 @@ def test_fonts_never_shrink_and_spare_height_is_spread():
             heading = next(s for s in spans if s["text"] == "WORK EXPERIENCE")
             return opened.page_count, heading["origin"][1], spans[-1]["bbox"][3]
 
-    short, full, long = (look(count) for count in (6, 10, 40))
+    short, full, long = (look(count) for count in (6, 21, 40))
     assert (short[0], full[0], long[0]) == (1, 1, 2)
-    assert short[1] > full[1]  # Wider gaps where there is room for them.
+    assert 0 < short[1] - full[1] < 5  # Wider gaps where there is room for them.
     assert 815 < full[2] < 830  # The text reaches the end of the page.
 
 
@@ -590,20 +634,164 @@ def test_projects_and_skills_can_be_left_out():
     assert after_edit(result.changes, profile)["left_out"] == []
 
 
-def test_references_are_shown_on_request(ready):
-    hidden = PROFILE.model_copy(update={"show_references": False})
-    for content, there in ((PROFILE, True), (hidden, False)):
+def test_references_are_never_on_a_cv(ready):
+    """Also not on CVs that were saved while there was a choice to show them."""
+    job_id = add(ready)
+    started = start(ready, job_id)
+    assert started["content"]["references"] == []
+    old = PERSON | {"show_references": True}
+    with Session(ready.app.state.engine) as session:
+        session.get(Document, started["id"]).content_json = old
+        session.commit()
+    path = f"/api/v1/documents/{started['id']}"
+    assert ready.get(path).json()["content"]["references"] == []
+    edited = ready.patch(path, json={"content": old | {"headline": "Engineer"}})
+    assert edited.json()["content"]["references"] == []
+    for content in (parse("cv", old), PROFILE):
         pdf, word = to_pdf(content, "Synthetic"), to_docx(content, "Synthetic")
         for text in (printed(pdf), words(extract_text(word).text)):
-            assert ("kamala@example.com" in text) is there
-    assert room(hidden) > room(PROFILE)  # The page has space for more.
-    assert ProfileData(full_name="Synthetic Person").show_references is False
-    old = PROFILE.model_dump(mode="json", exclude={"show_references"})
-    assert parse("cv", old).show_references is True  # Saved CVs stay as they were.
+            assert "Kamala" not in text
+            assert "references" not in text.casefold()
+    # The user's own notes about them are not deleted.
+    assert len(ready.get("/api/v1/profile").json()["profile"]["references"]) == 2
+
+
+def headings(content):
+    return [row.left[0].text for row in rows(content) if row.style == "heading"]
+
+
+@pytest.mark.parametrize(
+    ("first", "expected"),
+    [
+        ("auto", ["WORK EXPERIENCE", "PROJECTS", "TECHNICAL SKILLS"]),
+        ("projects", ["PROJECTS", "WORK EXPERIENCE", "TECHNICAL SKILLS"]),
+        ("education", ["EDUCATION", "CERTIFICATIONS", "WORK EXPERIENCE"]),
+    ],
+)
+def test_the_first_section_can_be_chosen(first, expected):
+    content = PROFILE.model_copy(update={"first_section": first})
+    assert headings(content)[:3] == expected
+    assert sorted(headings(content)) == sorted(headings(PROFILE))
+    for text in (printed(to_pdf(content, "x")), words(extract_text(to_docx(content, "x")).text)):
+        places = [text.index(heading) for heading in expected]
+        assert places == sorted(places)
+
+
+def test_custom_layout_and_hidden_sections_reach_both_exports():
+    cv = PROFILE.model_copy(
+        update={
+            "cv_theme": "minimal",
+            "section_order": ["skills", "education", "projects"],
+            "hidden_sections": ["experience"],
+            "academic_awards": True,
+        }
+    )
+    assert headings(cv)[:4] == ["TECHNICAL SKILLS", "SOFT SKILLS", "EDUCATION", "PROJECTS"]
+    assert "ACHIEVEMENTS" not in headings(cv)
+    for export in (to_pdf, to_docx):
+        text = words(extract_text(export(cv, "CV")).text)
+        assert "WORK EXPERIENCE" not in text
+        assert text.index("TECHNICAL SKILLS") < text.index("EDUCATION")
+    assert cv.experience
+
+
+def test_skill_categories_cannot_add_or_duplicate_skills():
+    result = tailored(
+        categories=[
+            {"name": "Languages", "skills": ["Python", "Python", "MadeUpLanguage"]},
+            {"name": "Backend", "skills": ["Python"]},
+        ],
+        terms=[{"term": "Python", "profile_quote": "Python", "priority": "required"}],
+    )
+    all_skills = [skill for group in result.content.skill_groups for skill in group.skills]
+    assert all_skills.count("Python") == 1
+    assert "MadeUpLanguage" not in all_skills
+    assert after_edit(result.changes, result.content)["terms"][0]["priority"] == "required"
+
+
+def test_empty_sections_disappear():
+    empty = {
+        "full_name": "Synthetic Person With A Very Long Invented Family Name",
+        "first_section": "education",
+    }
+    groups = [{"name": "Testing", "skills": []}, {"name": "Soft skills", "skills": []}]
+    content = ProfileData.model_validate(empty | {"skill_groups": groups})
+    assert headings(content) == []
+    assert printed(to_pdf(content, "x")) == content.full_name.upper()
+    assert words(extract_text(to_docx(content, "x")).text) == content.full_name.upper()
+
+
+def test_a_long_cv_keeps_headings_with_their_text_and_nothing_is_cut():
+    """At every length, so that each heading comes near the end of a page once."""
+    jobs = [
+        PROFILE.experience[0].model_copy(
+            update={
+                "title": f"Engineer {n}",
+                "description": "Built APIs\nWrote tests\n" + "W" * 300,
+            }
+        )
+        for n in range(9)
+    ]
+    for extra in range(0, 40, 3):
+        long = "\n".join(f"Line {n} with some more words" for n in range(extra))
+        first = jobs[0].model_copy(update={"description": long})
+        content = PROFILE.model_copy(update={"experience": [first, *jobs]})
+        with pymupdf.open(stream=to_pdf(content, "x"), filetype="pdf") as opened:
+            assert opened.page_count > 1
+            for page in opened:
+                spans = [
+                    span
+                    for block in page.get_text("dict")["blocks"]
+                    for line in block.get("lines", [])
+                    for span in line["spans"]
+                ]
+                assert max(span["bbox"][2] for span in spans) <= page.rect.x1 - 20
+                assert max(span["bbox"][3] for span in spans) <= page.rect.y1
+                last = max(spans, key=lambda span: span["origin"][1])
+                assert round(last["size"], 1) < 11  # Neither a heading nor a job title.
+
+
+def test_codex_picks_the_first_section_unless_the_user_did():
+    assert tailored().content.first_section == "experience"
+    result = tailored(first_section="education")
+    assert result.content.first_section == "education"
+    assert result.changes["reworded"][-1]["place"] == "First section"
+    person = PROFILE.model_copy(update={"first_section": "projects"})
+    answer = CvDraft.model_validate(CV_DRAFT | {"first_section": "education"})
+    assert _cv(1, person, answer).content.first_section == "projects"
+    nothing = PROFILE.model_copy(update={"projects": []})
+    answer = CvDraft.model_validate(CV_DRAFT | {"first_section": "projects"})
+    assert _cv(1, nothing, answer).content.first_section == "auto"
+
+
+def test_a_new_draft_keeps_how_the_user_made_the_cv_look(assisted, ai):
+    job_id = add(assisted)
+    draft(assisted, job_id)
+    cv = latest(assisted, job_id)
+    look = {"show_photo": False, "first_section": "projects", "cv_theme": "navy"}
+    path = f"/api/v1/documents/{cv['id']}"
+    assert assisted.patch(path, json={"content": cv["content"] | look}).status_code == 200
+    for _ in range(2):  # Also in the draft after the next one.
+        draft(assisted, job_id)
+        content = latest(assisted, job_id)["content"]
+        assert {key: content[key] for key in look} == look
+    start(assisted, job_id)  # Starting again from the profile.
+    draft(assisted, job_id)
+    content = latest(assisted, job_id)["content"]
+    assert (content["show_photo"], content["first_section"]) == (True, "experience")
+
+
+def test_a_needless_summary_is_left_out_and_can_come_back():
+    result = tailored(summary="")
+    assert result.content.summary == ""
+    (item,) = result.changes["left_out"]
+    assert (item["place"], item["marked"]) == ("Summary", PROFILE.summary)
+    assert after_edit(result.changes, result.content)["left_out"] == [item]
+    assert after_edit(result.changes, PROFILE)["left_out"] == []
 
 
 def test_the_room_on_a_page_is_real():
-    short = PROFILE.model_copy(update={"show_references": False})
+    short = PROFILE
     free = room(short)
     job = short.experience[0]
 
@@ -840,6 +1028,7 @@ def test_downloads_and_preview(ready):
     shown = ready.get(f"{path}/preview").json()
     assert shown["total"] == 1
     assert shown["room"] >= 0
+    assert shown["extracted"].index("WORK EXPERIENCE") < shown["extracted"].index("PROJECTS")
     assert shown["pages"][0].startswith("data:image/png;base64,")
 
 

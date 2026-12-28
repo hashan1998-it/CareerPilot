@@ -18,9 +18,16 @@ from careerpilot.api.ai import Task
 from careerpilot.api.deps import SessionDep
 from careerpilot.api.settings import read_settings
 from careerpilot.db import begin_write
-from careerpilot.documents.content import Content, DocumentKind, letter, parse
+from careerpilot.documents.content import Content, DocumentKind, cv, letter, parse
 from careerpilot.documents.facts import review
-from careerpilot.documents.files import FileFormat, file_name, preview, room, to_docx, to_pdf
+from careerpilot.documents.files import (
+    FileFormat,
+    file_name,
+    preview_with_text,
+    room,
+    to_docx,
+    to_pdf,
+)
 from careerpilot.documents.store import Draft, add_version
 from careerpilot.errors import AppError
 from careerpilot.models import AITask, Company, Document, Job, Profile
@@ -66,6 +73,7 @@ class JobDocument(BaseModel):
 
 
 class JobDocuments(BaseModel):
+    prompts: list[str] = []
     enabled: bool
     unavailable: str | None  # Why no document can be started.
     draft_unavailable: str | None  # Why Codex cannot write a draft.
@@ -84,6 +92,7 @@ class Edit(BaseModel):
 
 
 class Preview(BaseModel):
+    extracted: str
     total: int
     pages: list[str]  # Pictures as data addresses.
     room: int  # How many more lines fit on the last page.
@@ -154,7 +163,7 @@ def list_documents(session: SessionDep) -> list[DocumentRow]:
 
 @router.get("/jobs/{job_id}/documents")
 def job_documents(job_id: int, request: Request, session: SessionDep) -> JobDocuments:
-    _job(session, job_id)
+    job, _ = _job(session, job_id)
     service: AIService = request.app.state.ai
 
     def problem(check: Any) -> str | None:
@@ -182,7 +191,24 @@ def job_documents(job_id: int, request: Request, session: SessionDep) -> JobDocu
             task=Task.model_validate(task) if task else None,
         )
 
+    prompts = []
+    if not problem(lambda: saved_profile(session)):
+        _, person = saved_profile(session)
+        if (
+            "ai" in (job.description or "").lower().split()
+            or "ai-" in (job.description or "").lower()
+        ):
+            prompts.append("Where did you use an AI assistant, and how did you verify its work?")
+        for project in person.projects[:3]:
+            if len(project.description.splitlines()) <= 1:
+                prompts.append(f"Who uses {project.name} and what problem did you solve for them?")
+        if person.experience:
+            prompts.append(
+                f"At {person.experience[0].company or 'your latest job'}, what did you deliver "
+                "and what changed? Include figures only if verified."
+            )
     return JobDocuments(
+        prompts=prompts,
         enabled=read_settings(session).ai_enabled,
         unavailable=problem(lambda: saved_profile(session)),
         draft_unavailable=problem(lambda: service.key(session, "cv_draft", job_id)),
@@ -197,7 +223,7 @@ def start_document(job_id: int, body: Start, session: SessionDep) -> DocumentDet
     begin_write(session)
     job, company = _job(session, job_id)
     _, profile = saved_profile(session)
-    content: Content = profile if body.kind == "cv" else letter(profile, job, company)
+    content: Content = cv(profile) if body.kind == "cv" else letter(profile, job, company)
     document = add_version(session, Draft(job_id, body.kind, content, "profile"))
     session.commit()
     return detail(session, document)
@@ -259,9 +285,9 @@ def remove_document(document_id: int, session: SessionDep, all_versions: bool = 
 def preview_document(document_id: int, session: SessionDep) -> Preview:
     document = _document(session, document_id)
     content, photo = parse(document.kind, document.content_json), _photo(session)
-    total, pictures = preview(content, photo)
+    total, pictures, extracted = preview_with_text(content, photo)
     pages = [f"data:image/png;base64,{base64.b64encode(p).decode()}" for p in pictures]
-    return Preview(total=total, pages=pages, room=room(content, photo))
+    return Preview(extracted=extracted, total=total, pages=pages, room=room(content, photo))
 
 
 @router.get("/documents/{document_id}/download")

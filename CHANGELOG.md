@@ -55,4 +55,6 @@ CV drafts follow a stronger method: the advert's deciding terms first, a headlin
 CV drafts now also leave out lines, projects and skills that do not help for the job, list them under "Left out for this job", and refuse stock phrases. The profile keeps everything.
 CV drafts have a one-line headline, say what each project is for, and never turn a contribution into a release or ownership that your own line does not state.
 CV drafts use GPT-6.2-Sol with medium effort. Other Codex tasks are unchanged.
-References are on a CV only when you turn them on. What Codex left out can be added back with one click, and the preview says how many more lines fit on the page.
+What Codex left out can be added back with one click, and the preview says how many more lines fit on the page.
+References are never on a CV any more, also not on CVs saved earlier. Your profile keeps them.
+Choose what a CV starts with: work experience, projects or education. Automatic lets Codex pick for the job. A new draft keeps your photo choice and first section.

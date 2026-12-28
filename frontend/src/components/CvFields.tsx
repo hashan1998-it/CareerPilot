@@ -2,21 +2,39 @@ import { Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type {
   Achievement,
+  CvSection,
   Education,
   Experience,
   FieldErrors,
+  FirstSection,
   LeftOut,
   Profile,
   Project,
   Reference,
 } from "../api";
-import { fromLines, listError, TextField, toLines } from "./form";
+import { Choice, fromLines, listError, TextField, toLines } from "./form";
 import { Section } from "./page";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Label } from "./ui/label";
 
 /** The fields of a CV. The profile and the CVs made from it share them. */
+
+const FIRST_SECTIONS: Record<FirstSection, string> = {
+  auto: "Automatic",
+  skills: "Skills",
+  experience: "Work experience",
+  projects: "Projects",
+  education: "Education and certifications",
+};
+
+const CV_THEMES = {
+  classic: "Classic monochrome",
+  navy: "Navy accent",
+  minimal: "Minimal teal · left aligned",
+};
+
+const SECTIONS: CvSection[] = ["summary", "experience", "projects", "skills", "education", "certifications", "languages", "achievements"];
 
 const LISTS = ["links", "skills", "certifications", "languages"] as const;
 type ListKey = (typeof LISTS)[number];
@@ -27,7 +45,8 @@ export const EMPTY: Profile = {
   full_name: "",
   headline: "",
   show_photo: true,
-  show_references: false,
+  first_section: "auto",
+  cv_theme: "classic",
   email: null,
   phone: "",
   location: "",
@@ -113,6 +132,9 @@ const hasLine = (description: string, text: string) =>
 
 /** Adds back what a draft left out. `added` if it is there, null if there is no place for it. */
 export function addBack(form: Form, item: LeftOut): Form | "added" | null {
+  if (item.place === "Summary") {
+    return form.summary.trim() ? "added" : { ...form, summary: item.marked ?? item.text };
+  }
   if (item.place === "Projects") {
     if (form.projects.some((project) => project.name === item.text)) return "added";
     return item.project ? { ...form, projects: [...form.projects, item.project] } : null;
@@ -163,7 +185,17 @@ export function CvFields({
   onRemove: () => void;
 }) {
   const photoId = useId();
-  const referencesId = useId();
+  const [dragged, setDragged] = useState<CvSection | null>(null);
+  const hidden = form.hidden_sections ?? [];
+  const preferred = form.first_section === "auto" ? "experience" : form.first_section;
+  const initial: CvSection[] = ["summary", preferred];
+  if (preferred === "education") initial.push("certifications");
+  const order = [...new Set([...(form.section_order?.length ? form.section_order : initial), ...SECTIONS])];
+  function move(index: number, offset: number) {
+    const next = [...order];
+    next.splice(index + offset, 0, ...next.splice(index, 1));
+    set("section_order", next);
+  }
   return (
     <>
       <Section title="Personal details">
@@ -215,6 +247,59 @@ export function CvFields({
             />
             <Label htmlFor={photoId}>Show my photo on the CV, if I have added one</Label>
           </div>
+          {!form.section_order?.length && <div className="space-y-1">
+            <Choice
+              label="First section on the CV"
+              value={form.first_section}
+              options={FIRST_SECTIONS}
+              onChange={(value) => set("first_section", value)}
+            />
+            <p className="max-w-prose text-sm text-muted-foreground">
+              It comes after the summary, and empty sections are left out. Automatic starts with
+              work experience, or with what Codex finds strongest for the job.
+            </p>
+          </div>}
+          <details className="rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Section order and visibility</summary>
+            <p className="my-2 text-muted-foreground">Unchecked sections stay in the editor. Moving a section sets a custom order.</p>
+            {order.map((key, index) => (
+              <div key={key} className="flex items-center gap-2 border-b py-1"
+                draggable
+                onDragStart={() => setDragged(key)}
+                onDragEnd={() => setDragged(null)}
+                onDragOver={event => event.preventDefault()}
+                onDrop={event => {
+                  event.preventDefault();
+                  if (dragged) move(order.indexOf(dragged), index - order.indexOf(dragged));
+                  setDragged(null);
+                }}>
+                <label className="flex flex-1 items-center gap-2 capitalize">
+                  <input type="checkbox" checked={!hidden.includes(key)}
+                    onChange={() => set("hidden_sections", hidden.includes(key) ? hidden.filter(item => item !== key) : [...hidden, key])} />
+                  {key}
+                </label>
+                {[-1, 1].map(step => (
+                  <Button key={step} type="button" variant="ghost" size="sm"
+                    aria-label={`Move ${key} ${step < 0 ? "up" : "down"}`}
+                    disabled={index + step < 0 || index + step >= order.length}
+                    onClick={() => move(index, step)}>{step < 0 ? "↑" : "↓"}</Button>
+                ))}
+              </div>
+            ))}
+            <label className="my-3 flex items-center gap-2">
+              <input type="checkbox" checked={!!form.academic_awards}
+                onChange={event => set("academic_awards", event.target.checked)} />
+              Place all achievements under education when they are academic
+            </label>
+            {!!form.section_order?.length && <Button type="button" variant="outline" size="sm"
+              onClick={() => set("section_order", [])}>Reset section order</Button>}
+          </details>
+          <Choice
+            label="CV theme"
+            value={form.cv_theme ?? "classic"}
+            options={CV_THEMES}
+            onChange={(value) => set("cv_theme", value)}
+          />
           <TextField
             label="Links"
             hint="One web address per line, such as your LinkedIn or GitHub page."
@@ -346,60 +431,51 @@ export function CvFields({
         )}
       </Entries>
 
-      <Entries
-        title="References"
-        name="a reference"
-        entries={form.references}
-        blank={NEW_REFERENCE}
-        onChange={(entries) => set("references", entries)}
-        onRemove={onRemove}
-        error={errors[`${prefix}.references`]}
-        before={
-          <div className="mb-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id={referencesId}
-                checked={form.show_references}
-                onCheckedChange={(checked) => set("show_references", checked === true)}
-              />
-              <Label htmlFor={referencesId}>Show references on the CV</Label>
-            </div>
-            <p className="max-w-prose text-sm text-muted-foreground">
-              Turn it on when the advert asks for them. Without them there is room for more of your
-              own work.
+      {prefix === "profile" && (
+        <Entries
+          title="References"
+          name="a reference"
+          entries={form.references}
+          blank={NEW_REFERENCE}
+          onChange={(entries) => set("references", entries)}
+          onRemove={onRemove}
+          error={errors[`${prefix}.references`]}
+          before={
+            <p className="mb-4 max-w-prose text-sm text-muted-foreground">
+              Kept here for when an employer asks. They are never on a CV and never sent to Codex.
             </p>
-          </div>
-        }
-      >
-        {(person, change, index) => (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(
-              [
-                ["name", "Name"],
-                ["role", "Role"],
-                ["organisation", "Organisation"],
-                ["phone", "Reference phone"],
-              ] as const
-            ).map(([key, label]) => (
+          }
+        >
+          {(person, change, index) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(
+                [
+                  ["name", "Name"],
+                  ["role", "Role"],
+                  ["organisation", "Organisation"],
+                  ["phone", "Reference phone"],
+                ] as const
+              ).map(([key, label]) => (
+                <TextField
+                  key={key}
+                  label={label}
+                  required={key === "name"}
+                  value={person[key]}
+                  error={errors[`${prefix}.references.${index}.${key}`]}
+                  onChange={(value) => change({ [key]: value })}
+                />
+              ))}
               <TextField
-                key={key}
-                label={label}
-                required={key === "name"}
-                value={person[key]}
-                error={errors[`${prefix}.references.${index}.${key}`]}
-                onChange={(value) => change({ [key]: value })}
+                label="Reference email"
+                type="email"
+                value={person.email ?? ""}
+                error={errors[`${prefix}.references.${index}.email`]}
+                onChange={(value) => change({ email: value || null })}
               />
-            ))}
-            <TextField
-              label="Reference email"
-              type="email"
-              value={person.email ?? ""}
-              error={errors[`${prefix}.references.${index}.email`]}
-              onChange={(value) => change({ email: value || null })}
-            />
-          </div>
-        )}
-      </Entries>
+            </div>
+          )}
+        </Entries>
+      )}
     </>
   );
 }

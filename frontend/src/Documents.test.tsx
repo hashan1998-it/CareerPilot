@@ -35,7 +35,7 @@ const CV = {
   languages: [],
   headline: "",
   show_photo: true,
-  show_references: false,
+  first_section: "auto",
   skill_groups: [],
   projects: [],
   achievements: [],
@@ -158,6 +158,16 @@ test("a missing profile is explained", async () => {
   expect(screen.queryByRole("button", { name: /Codex/ })).not.toBeInTheDocument();
 });
 
+test("CV layout supports custom order and evidence review", async () => {
+  open("/documents/12");
+  expect(await screen.findByText(/Evidence estimate/)).toBeVisible();
+  await userEvent.click(screen.getByText("Section order and visibility"));
+  await userEvent.click(screen.getByRole("button", { name: "Move skills up" }));
+  expect(screen.getByText("Reset section order")).toBeVisible();
+  await userEvent.click(screen.getByText("Reset section order"));
+  expect(screen.getByLabelText("First section on the CV")).toBeVisible();
+});
+
 test("a CV shows its check and changes, and an edit becomes a new version", async () => {
   open("/documents/12");
   expect(await screen.findByText("Numbers that are not in your profile: 9.")).toBeVisible();
@@ -208,10 +218,11 @@ test("a CV shows its check and changes, and an edit becomes a new version", asyn
   expect(sent("PATCH").at(-1)).toEqual({ content });
 });
 
-test("what was left out can be added back, and references are shown on request", async () => {
+test("what was left out can be added back, and a CV has no references", async () => {
   const lamp = { name: "Lamp", technologies: "", links: [], description: "Made a lamp" };
   const left_out = [
     { place: "Projects", text: "Lamp", project: lamp },
+    { place: "Summary", text: "Makes lamps", marked: "Makes **lamps**" },
     { place: "Engineer, Example", text: "Fixed bugs", marked: "Fixed **bugs**" },
     {
       place: "Skills",
@@ -222,24 +233,29 @@ test("what was left out can be added back, and references are shown on request",
     { place: "Job that is gone", text: "A line" },
   ];
   replies["GET /documents/12"] = {
-    body: { ...DOCUMENT, changes: { ...DOCUMENT.changes, left_out } },
+    body: {
+      ...DOCUMENT,
+      content: { ...CV, summary: "" },
+      changes: { ...DOCUMENT.changes, left_out },
+    },
   };
   replies["PATCH /documents/12"] = { status: 500, body: { message: "Synthetic problem." } };
   open("/documents/12");
-  expect(await screen.findAllByRole("button", { name: /^Add back/ })).toHaveLength(3);
-  for (const name of ["Lamp", "Fixed bugs", "Pottery"]) {
+  expect(await screen.findAllByRole("button", { name: /^Add back/ })).toHaveLength(4);
+  for (const name of ["Lamp", "Makes lamps", "Fixed bugs", "Pottery"]) {
     await userEvent.click(screen.getByRole("button", { name: `Add back: ${name}` }));
     expect(screen.getByRole("button", { name: `Added: ${name}` })).toHaveFocus();
   }
   await userEvent.click(screen.getByRole("button", { name: "Added: Fixed bugs" })); // Not twice.
-  await userEvent.click(screen.getByRole("checkbox", { name: "Show references on the CV" }));
+  expect(screen.queryByText(/references/i)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save as version 3" }));
   const { content } = sent("PATCH").at(-1);
   expect(content.projects).toEqual([lamp]);
   expect(content.experience[0].description).toBe("Built APIs\nFixed **bugs**");
   expect([...content.skills].sort()).toEqual(["Pottery", "Python"]);
   expect(content.skill_groups).toEqual([{ name: "Hobbies", skills: ["Pottery"] }]);
-  expect(content.show_references).toBe(true);
+  expect(content.summary).toBe("Makes **lamps**");
+  expect(content.references).toEqual([]);
 });
 
 test("the preview says how much more fits", async () => {

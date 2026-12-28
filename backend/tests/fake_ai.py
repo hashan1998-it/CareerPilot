@@ -60,6 +60,7 @@ CV_DRAFT = {
     ],
     "title": "",
     "focus": ["SQL"],
+    "first_section": "experience",
     "projects": [],
     "leave_out_projects": [],
     "leave_out_skills": [],

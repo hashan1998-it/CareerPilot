@@ -27,9 +27,13 @@ SCHEMAS: dict[str, type[ProfileData] | type[Letter]] = {"cv": ProfileData, "cove
 
 
 def parse(kind: str, content: dict[str, Any]) -> Content:
-    if kind == "cv":  # CVs saved before this choice existed keep their references.
-        content = {"show_references": True} | content
-    return SCHEMAS[kind].model_validate(content)
+    parsed = SCHEMAS[kind].model_validate(content)
+    return cv(parsed) if isinstance(parsed, ProfileData) else parsed
+
+
+def cv(profile: ProfileData) -> ProfileData:
+    """A copy without references: they never belong to a CV, also not to one saved earlier."""
+    return profile.model_copy(deep=True, update={"references": []})
 
 
 def letter(profile: ProfileData, job: Job, company: Company | None, body: str = "") -> Letter:

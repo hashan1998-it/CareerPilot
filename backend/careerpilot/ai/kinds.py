@@ -88,7 +88,7 @@ KINDS: dict[str, Kind] = {
     "job_report": Kind(1, JOB_INSTRUCTIONS, JobReport, job_data, check_job),
     "company_report": Kind(1, COMPANY_INSTRUCTIONS, CompanyReport, company_data, check_company),
     "cv_draft": Kind(
-        6, CV_INSTRUCTIONS, CvDraft, cv_data, check_cv, prepare_cv, CV_MODEL, "medium"
+        9, CV_INSTRUCTIONS, CvDraft, cv_data, check_cv, prepare_cv, CV_MODEL, "medium"
     ),
     "letter_draft": Kind(1, LETTER_INSTRUCTIONS, LetterDraft, draft_data, prepare=prepare_letter),
     "interview_prep": Kind(1, PREP_INSTRUCTIONS, InterviewPrep, job_data, check_prep),

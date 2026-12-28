@@ -109,7 +109,17 @@ class Evidence:
 
 def facts_text(profile: ProfileData) -> str:
     """Everything the profile says about the user's work, for comparing."""
-    private = {"links", "email", "phone", "full_name", "references"}
+    private = {
+        "links",
+        "email",
+        "phone",
+        "full_name",
+        "references",
+        "first_section",
+        "cv_theme",
+        "section_order",
+        "hidden_sections",
+    }
     text = plain("\n".join(strings(profile.model_dump(mode="json", exclude=private))))
     return _MONTH.sub(r"\1", text)
 
@@ -195,11 +205,6 @@ def _review_entries(content: ProfileData, profile: ProfileData, notes: list[str]
             "Achievements",
             [plain(item.text) for item in content.achievements],
             [plain(item.text) for item in profile.achievements],
-        ),
-        (
-            "References",
-            [person.name for person in content.references],
-            [person.name for person in profile.references],
         ),
     ):
         own = {_same(name) for name in known}

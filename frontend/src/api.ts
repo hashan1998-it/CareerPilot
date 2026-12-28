@@ -72,11 +72,19 @@ export interface Reference {
   phone: string;
 }
 
+export type FirstSection = "auto" | "experience" | "projects" | "education" | "skills";
+export type CvSection = Exclude<FirstSection, "auto"> | "summary" | "languages" | "achievements" | "certifications";
+
 export interface Profile {
   full_name: string;
   headline: string;
   show_photo: boolean;
-  show_references: boolean;
+  /** What a CV starts with after the summary. */
+  first_section: FirstSection;
+  cv_theme?: "classic" | "navy" | "minimal";
+  hidden_sections?: CvSection[];
+  section_order?: CvSection[];
+  academic_awards?: boolean;
   email: string | null;
   phone: string;
   location: string;
@@ -91,6 +99,7 @@ export interface Profile {
   certifications: string[];
   languages: string[];
   achievements: Achievement[];
+  /** Kept in the profile only. A CV never has any. */
   references: Reference[];
 }
 
@@ -102,7 +111,7 @@ export interface SavedProfile {
   profile: Profile | null;
 }
 
-/** A line, a project or skills. The place is a job, a project, "Projects" or "Skills". */
+/** A line, a project or skills. The place is a job, a project, "Summary", "Projects" or "Skills". */
 export interface LeftOut {
   place: string;
   text: string;
@@ -115,7 +124,7 @@ export interface LeftOut {
 
 export interface CvDraft {
   /** Without the choices of what to show, which a CV does not say. */
-  profile: Omit<Profile, "show_photo" | "show_references">;
+  profile: Omit<Profile, "show_photo" | "first_section" | "cv_theme" | "hidden_sections" | "section_order" | "academic_awards">;
   /** A PNG picture as base64 text. */
   photo: string | null;
   unplaced: string;
@@ -316,6 +325,7 @@ export interface Letter {
 }
 
 export interface Term {
+  priority?: "required" | "core" | "preferred" | "unspecified";
   term: string;
   /** In the same words, or as a known skill. */
   in_cv: boolean;
@@ -349,6 +359,7 @@ export interface JobDocument {
 }
 
 export interface JobDocuments {
+  prompts?: string[];
   enabled: boolean;
   /** Why no document can be started. */
   unavailable: string | null;
@@ -639,7 +650,7 @@ export const saveDocument = (id: number, content: Profile | Letter) =>
 export const removeDocument = (id: number, all: boolean) =>
   request<void>(`/documents/${id}?all_versions=${all}`, { method: "DELETE" });
 export const getPreview = (id: number, signal: AbortSignal) =>
-  request<{ total: number; pages: string[]; room: number }>(`/documents/${id}/preview`, { signal });
+  request<{ total: number; pages: string[]; room: number; extracted?: string }>(`/documents/${id}/preview`, { signal });
 export const downloadAddress = (id: number, format: "pdf" | "docx") =>
   `/api/v1/documents/${id}/download?format=${format}`;
 

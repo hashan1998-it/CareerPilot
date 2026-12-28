@@ -1,7 +1,7 @@
 """PDF and Word files. Both are made from the same rows, so they say the same.
 
 The design follows the owner's own CV: a centred head with a round photo, capital headings with a
-line, dates on the right, and skills and references in columns.
+line, dates on the right, and skills in columns.
 """
 
 import io
@@ -22,7 +22,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
-from docx.shared import Pt
+from docx.shared import Pt, RGBColor
 
 from careerpilot.documents.content import Content, Letter
 from careerpilot.profile.extract import pdf_lock
@@ -30,6 +30,14 @@ from careerpilot.profile.markup import BOLD, is_bullet, lines
 from careerpilot.profile.schema import ProfileData
 
 FileFormat = Literal["pdf", "docx"]
+
+
+def _accent(content: Content) -> str:
+    if isinstance(content, ProfileData):
+        return {"navy": "17365D", "minimal": "165B55"}.get(content.cv_theme, "000000")
+    return "000000"
+
+
 PREVIEW_DPI = 110
 MAX_PREVIEW_PAGES = 10
 _NOT_IN_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -38,7 +46,7 @@ _SITES = {"linkedin.com": "LinkedIn", "github.com": "GitHub", "gitlab.com": "Git
 
 Style = Literal[
     "name", "headline", "contact", "rule", "heading", "entry", "project", "study", "second",
-    "text", "bullet", "skills", "people", "subject", "spaced",
+    "text", "bullet", "skills", "subject", "spaced",
 ]  # fmt: skip
 _SIZES: dict[Style, float] = {
     "name": 21, "headline": 13.5, "heading": 11.5, "entry": 11, "project": 11, "study": 11,
@@ -52,7 +60,7 @@ Gap = tuple[float, float]
 _GAPS: dict[Style, Gap] = {
     "headline": (-3.7, 0), "contact": (1, 0), "rule": (5.9, 2), "heading": (5.6, 8),
     "entry": (3.1, 4), "project": (2.1, 3), "study": (3.1, 4), "second": (0.7, 0),
-    "text": (1.6, 2), "bullet": (1.6, 2), "people": (4, 2), "subject": (9, 0), "spaced": (14, 0),
+    "text": (1.6, 2), "bullet": (1.6, 2), "subject": (9, 0), "spaced": (14, 0),
 }  # fmt: skip
 _GAPS_AFTER: dict[tuple[Style, Style], Gap] = {
     ("headline", "contact"): (3, 0),
@@ -62,11 +70,10 @@ _GAPS_AFTER: dict[tuple[Style, Style], Gap] = {
     ("heading", "study"): (-1.1, 1.5),
     ("heading", "bullet"): (0.8, 3.5),
     ("heading", "skills"): (1, 1.5),
-    ("heading", "people"): (-1.2, 1.5),
     ("heading", "text"): (-1, 1.5),
 }
 _LIST_END: Gap = (2, 2)
-MOST_STRETCH = 1.5  # A short CV keeps some empty space at the end instead of wide gaps.
+MOST_STRETCH = 0.55  # A short CV keeps some empty space at the end instead of wide gaps.
 LINE_HEIGHT = 1.28
 SIDE = 36.0
 TOP, BOTTOM = 25.8, 17.0
@@ -112,7 +119,10 @@ def _period(start: str | None, end: str | None, current: bool = False) -> str:
 
 def _link(url: str, other: str = "") -> Span:
     host = (urlsplit(url).hostname or url).removeprefix("www.")
-    name = next((name for site, name in _SITES.items() if host.endswith(site)), other or host)
+    name = next(
+        (name for site, name in _SITES.items() if host == site or host.endswith("." + site)),
+        other or host,
+    )
     return Span(name, url=url)
 
 
@@ -176,26 +186,74 @@ def _heading(text: str) -> Row:
 
 
 def _cv(cv: ProfileData) -> list[Row]:
+    """A section without content has no heading. References are never printed."""
     name, contact = _head(cv)
     result = [name, Row("headline", [Span(cv.headline, bold=True)]), contact]
-    result += [Row("contact", _joined(_link(link) for link in cv.links)), Row("rule")]
-    result += [Row("text", _rich(line)) for line in lines(cv.summary)]
-    if cv.experience:
-        result.append(_heading("Work experience"))
-        for job in cv.experience:
-            place = ", ".join(part for part in (job.company, job.location) if part)
-            left = _joined([Span(job.title, bold=True), Span(place, italic=True)])
-            dates = _period(job.start, job.end, job.current)
-            result += [Row("entry", left, [Span(dates, italic=True)]), *_details(job.description)]
-    if cv.projects:
-        result.append(_heading("Projects"))
-        for project in cv.projects:
-            left = _joined([Span(project.name, bold=True), Span(project.technologies, italic=True)])
-            links = _joined(_link(link, "Live demo") for link in project.links)
-            result += [Row("project", left, links), *_details(project.description)]
-    soft = [group for group in cv.skill_groups if group.name.casefold() == SOFT_SKILLS]
-    groups = [group for group in cv.skill_groups if group not in soft]
-    grouped = {skill.casefold() for group in cv.skill_groups for skill in group.skills}
+    links = _joined(_link(link, "Portfolio") for link in cv.links)
+    result += [Row("contact", links), Row("rule")]
+    awards = [
+        Row(
+            "bullet",
+            _rich(" ".join(won.text.split())),
+            [Span(_period(won.date, None), italic=True)],
+        )
+        for won in cv.achievements
+    ]
+    sections = {
+        "summary": [Row("text", _rich(line)) for line in lines(cv.summary)],
+        "experience": _experience(cv),
+        "projects": _projects(cv),
+        "skills": _skills(cv),
+        "education": _education(cv),
+        "certifications": [
+            _heading("Certifications"),
+            *(Row("bullet", [Span(item)]) for item in cv.certifications),
+        ]
+        if cv.certifications
+        else [],
+        "languages": [_heading("Languages"), Row("text", [Span(", ".join(cv.languages))])]
+        if cv.languages
+        else [],
+        "achievements": [_heading("Achievements"), *awards] if awards else [],
+    }
+    for hidden in cv.hidden_sections:
+        sections.pop(hidden, None)
+    if cv.academic_awards and sections.get("education") and sections.get("achievements"):
+        sections["education"].extend(awards)
+        del sections["achievements"]
+    order: list[str] = list(cv.section_order) or ["summary", cv.first_section]
+    if not cv.section_order and cv.first_section == "education":
+        order.append("certifications")
+    for key in dict.fromkeys([*order, *sections]):
+        result.extend(sections.get(key, []))
+    return result
+
+
+def _experience(cv: ProfileData) -> list[Row]:
+    result = [_heading("Work experience")] if cv.experience else []
+    for job in cv.experience:
+        place = ", ".join(part for part in (job.company, job.location) if part)
+        left = _joined([Span(job.title, bold=True), Span(place, italic=True)])
+        dates = _period(job.start, job.end, job.current)
+        result += [Row("entry", left, [Span(dates, italic=True)]), *_details(job.description)]
+    return result
+
+
+def _projects(cv: ProfileData) -> list[Row]:
+    result = [_heading("Projects")] if cv.projects else []
+    for project in cv.projects:
+        left = _joined([Span(project.name, bold=True), Span(project.technologies, italic=True)])
+        links = _joined(_link(link, "Live demo") for link in project.links)
+        result += [Row("project", left, links), *_details(project.description)]
+    return result
+
+
+def _skills(cv: ProfileData) -> list[Row]:
+    result = []
+    filled = [group for group in cv.skill_groups if group.skills]
+    soft = [group for group in filled if group.name.casefold() == SOFT_SKILLS]
+    groups = [group for group in filled if group not in soft]
+    grouped = {skill.casefold() for group in filled for skill in group.skills}
     others = ", ".join(skill for skill in cv.skills if skill.casefold() not in grouped)
     if groups or others:
         result.append(_heading("Technical skills" if groups else "Skills"))
@@ -211,40 +269,18 @@ def _cv(cv: ProfileData) -> list[Row]:
         # Skills stay in one piece at the end of a line.
         names = [f"•\u00a0{skill}".replace(" ", "\u00a0") for skill in group.skills]
         result.append(Row("text", [Span("\u2003 ".join(names))]))
-    if cv.education:
-        result.append(_heading("Education"))
-        for study in cv.education:
-            left = _joined([Span(study.qualification, bold=True), Span(study.grade, italic=True)])
-            years = Span(_period(study.start, study.end), italic=True)
-            result.append(Row("study", left, [Span(study.score, bold=True)]))
-            result.append(Row("second", [Span(study.institution)], [years]))
-            result += _details(study.details)
-    for title, names in (("Certifications", cv.certifications), ("Languages", cv.languages)):
-        if names:
-            result.append(_heading(title))
-            if title == "Languages":
-                result.append(Row("text", [Span(", ".join(names))]))
-            else:
-                result += [Row("bullet", [Span(item)]) for item in names]
-    if cv.achievements:
-        result.append(_heading("Achievements"))
-        for won in cv.achievements:
-            when = Span(_period(won.date, None), italic=True)
-            result.append(Row("bullet", _rich(" ".join(won.text.split())), [when]))
-    if cv.references and cv.show_references:
-        result.append(_heading("References"))
-        people = []
-        for person in cv.references:
-            parts = [Span(person.name, bold=True), Span(person.role), Span(person.organisation)]
-            if person.email:
-                parts.append(Span(person.email, url=f"mailto:{person.email}"))
-            parts.append(Span(person.phone))
-            # One line each.
-            shown = [part for part in parts if part.text]
-            people.append([s for part in shown for s in (Span("\n"), part)][1:])
-        for first in range(0, len(people), 2):
-            pair = people[first : first + 2]
-            result.append(Row("people", pair[0], pair[1] if len(pair) > 1 else []))
+    return result
+
+
+def _education(cv: ProfileData) -> list[Row]:
+    """Academic qualifications in the order supplied by the candidate."""
+    result = [_heading("Education")] if cv.education else []
+    for study in cv.education:
+        left = _joined([Span(study.qualification, bold=True), Span(study.grade, italic=True)])
+        years = Span(_period(study.start, study.end), italic=True)
+        result.append(Row("study", left, [Span(study.score, bold=True)]))
+        result.append(Row("second", [Span(study.institution)], [years]))
+        result += _details(study.details)
     return result
 
 
@@ -342,8 +378,11 @@ def _usual_characters(document: Any) -> None:
 class _Layout:
     """Places rows from top to bottom. `stretch` spreads the spare height over the gaps."""
 
-    def __init__(self, stretch: float) -> None:
+    def __init__(self, stretch: float, content: Content) -> None:
         self.stretch = stretch
+        self.accent = _accent(content)
+        self.justify = isinstance(content, Letter)
+        self.minimal = isinstance(content, ProfileData) and content.cv_theme == "minimal"
         self.shares = 0.0
         self.before: Style | None = None
         self.page = pymupdf.paper_rect("a4")
@@ -369,12 +408,12 @@ class _Layout:
         # A little more than measured, for other alphabets and rounding.
         return sum(self.fonts[s.bold].text_length(s.text, size) for s in spans) * 1.03 + 3
 
-    def _story(self, spans: list[Span], size: float, align: str) -> Any:
+    def _story(self, spans: list[Span], size: float, align: str, color: str = "000000") -> Any:
         family = "cv" if _HAS_CALIBRI else "sans-serif"
         css = (
             f"{_FACE_CSS if _HAS_CALIBRI else ''}"
             f"body {{ font-family: {family}; font-size: {size}pt; line-height: {LINE_HEIGHT}; "
-            f"text-align: {align}; margin: 0; }}\n"
+            f"text-align: {align}; color: #{color}; margin: 0; }}\n"
             "p { margin: 0; } a, a:link, .link { color: #000000; text-decoration: underline; }"
         )
         return pymupdf.Story(f"<p>{_html(spans)}</p>", user_css=css, archive=self.archive)
@@ -420,27 +459,26 @@ class _Layout:
             if has_photo:
                 space, share = _GAPS["rule"]
                 self.y = max(self.y, PHOTO_TOP + PHOTO + space + share * self.stretch)
-            self.rules.append((self.pages - 1, self.y, 1.2))
+            if not self.minimal:
+                self.rules.append((self.pages - 1, self.y, 1.2))
             return
         start = self.y
         if row.style in ("name", "headline", "contact"):
             # Centred on the page, and away from the photo.
             room = PHOTO + 8 if has_photo else 0
-            self.y = self._draw(self._story(row.left, size, "center"), left + room, end - room)
+            color = self.accent if row.style == "name" else "000000"
+            self.y = self._draw(
+                self._story(row.left, size, "left" if self.minimal else "center", color),
+                left if self.minimal else left + room,
+                end - room,
+            )
         elif row.style == "skills":
             middle = left + SKILLS_COLUMN
             label = self._draw(self._story(row.left, size, "left"), left, middle - 6)
             page = self.pages
             self.y = start
-            values = self._draw(self._story(row.right, size, "justify"), middle, end)
+            values = self._draw(self._story(row.right, size, "left"), middle, end)
             self.y = max(label, values) if self.pages == page else values
-        elif row.style == "people":
-            middle = (left + end) / 2 + 5
-            first = self._draw(self._story(row.left, size, "left"), left, middle - 6)
-            self.y = start
-            if row.right:
-                first = max(first, self._draw(self._story(row.right, size, "left"), middle, end))
-            self.y = first
         else:
             if row.style == "bullet":
                 self._draw(self._story([Span("•")], size, "left"), left + BULLET_COLUMN, end)
@@ -448,26 +486,29 @@ class _Layout:
                 left += BULLET_TEXT
             width = self._width(row.right, size) if row.right else 0
             limit = end - min(width + 8, (end - left) / 2) if width else end
-            justify = row.style in ("text", "bullet", "subject")
+            justify = row.style in ("text", "bullet", "subject") and self.justify
             bottom = start
             if row.left:
-                story = self._story(row.left, size, "justify" if justify else "left")
+                color = self.accent if row.style == "heading" else "000000"
+                story = self._story(row.left, size, "justify" if justify else "left", color)
                 bottom = self._draw(story, left, limit)
             if row.right:
                 self.y = start if bottom >= start else TOP
                 side = max(end - width, limit)
                 bottom = max(bottom, self._draw(self._story(row.right, size, "right"), side, end))
             self.y = bottom
-        if row.style == "heading":
+        if row.style == "heading" and not self.minimal:
             self.rules.append((self.pages - 1, self.y - 2, 0.6))
 
     def finish(self, title: str, author: str, photo: bytes | None) -> Any:
         self.writer.end_page()
         self.writer.close()
         document = pymupdf.open(stream=self.buffer.getvalue(), filetype="pdf")
+        color = tuple(bytes.fromhex(self.accent))
+        stroke = (color[0] / 255, color[1] / 255, color[2] / 255)
         for number, y, width in self.rules:
             line = (self.left, y), (self.end, y)
-            document[number].draw_line(*line, width=width, color=(0, 0, 0))
+            document[number].draw_line(*line, width=width, color=stroke)
         for number, place, url in self.links:
             link = {"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(place), "uri": url}
             document[number].insert_link(link)
@@ -486,7 +527,7 @@ def _pdf_document(content: Content, title: str, photo: bytes | None) -> Any:
     found = rows(content)
 
     def lay_out(stretch: float) -> _Layout:
-        layout = _Layout(stretch)
+        layout = _Layout(stretch, content)
         for index, row in enumerate(found):
             layout.add(row, _needed(found, index), photo is not None)
         return layout
@@ -495,7 +536,8 @@ def _pdf_document(content: Content, title: str, photo: bytes | None) -> Any:
     if best.shares:
         # Fonts and margins never shrink. A CV that is too long is for the user to shorten.
         full = best.spare / best.shares if best.pages == 1 else 1
-        stretched = lay_out(min(full, MOST_STRETCH) * 0.99)
+        limit = MOST_STRETCH if isinstance(content, ProfileData) else 1.5
+        stretched = lay_out(min(full, limit) * 0.99)
         if stretched.pages == best.pages:
             best = stretched
     return best.finish(title, content.full_name, photo)
@@ -506,26 +548,35 @@ def to_pdf(content: Content, title: str, photo: bytes | None = None) -> bytes:
         return bytes(document.tobytes(garbage=3, deflate=True))
 
 
-def room(content: Content, photo: bytes | None = None) -> int:
+def room(content: Content, photo: bytes | None = None, *, single_page: bool = False) -> int:
     """How many more lines of a list fit on the last page, before the spare height is spread."""
     photo = photo if isinstance(content, ProfileData) and content.show_photo else None
     found = rows(content)
     with pdf_lock:
-        layout = _Layout(0)
+        layout = _Layout(0, content)
         for index, row in enumerate(found):
             layout.add(row, _needed(found, index), photo is not None)
         layout.writer.end_page()
         layout.writer.close()
+        if single_page and layout.pages > 1:
+            return 0
         height = _size("bullet") * LINE_HEIGHT + max(0, _gap("bullet", "bullet")[0])
         return max(0, int(layout.spare // height))
 
 
 def preview(content: Content, photo: bytes | None = None) -> tuple[int, list[bytes]]:
     """The number of pages, and pictures of the first ones, taken from the PDF itself."""
+    total, pictures, _ = preview_with_text(content, photo)
+    return total, pictures
+
+
+def preview_with_text(content: Content, photo: bytes | None) -> tuple[int, list[bytes], str]:
+    """Use the actual PDF text stream so the user can inspect extraction order."""
     with pdf_lock, _pdf_document(content, "Preview", photo) as document:
         shown = range(min(document.page_count, MAX_PREVIEW_PAGES))
         pictures = [document[n].get_pixmap(dpi=PREVIEW_DPI).tobytes("png") for n in shown]
-        return document.page_count, pictures
+        text = "\n".join(document[n].get_text() for n in shown)
+        return document.page_count, pictures, text
 
 
 # Word
@@ -536,10 +587,11 @@ _WORD_STYLES: dict[Style, str] = {
 }  # fmt: skip
 
 
-def _write(paragraph: Any, spans: list[Span], size: float) -> None:
+def _write(paragraph: Any, spans: list[Span], size: float, color: str = "000000") -> None:
     for span in spans:
         run = paragraph.add_run(span.text)
         run.bold, run.italic, run.font.size = span.bold, span.italic, Pt(size)
+        run.font.color.rgb = RGBColor.from_string(color)
         if span.url:
             run.font.underline = True
             target = paragraph.part.relate_to(
@@ -551,11 +603,11 @@ def _write(paragraph: Any, spans: list[Span], size: float) -> None:
             link.append(run._r)
 
 
-def _underline(paragraph: Any, eighths: int) -> None:
+def _underline(paragraph: Any, eighths: int, color: str) -> None:
     """A line below the paragraph, across the page."""
     border = parse_xml(
         f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{eighths}" w:space="1" '
-        'w:color="000000"/></w:pBdr>'
+        f'w:color="{color}"/></w:pBdr>'
     )
     paragraph._p.get_or_add_pPr().insert_element_before(
         border, "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:spacing", "w:ind", "w:jc", "w:rPr"
@@ -589,6 +641,8 @@ def to_docx(content: Content, title: str, photo: bytes | None = None) -> bytes:
     section.left_margin = section.right_margin = Pt(SIDE)
     section.top_margin, section.bottom_margin = Pt(TOP), Pt(BOTTOM)
     width = 595.3 - 2 * SIDE
+    accent = _accent(content)
+    minimal = isinstance(content, ProfileData) and content.cv_theme == "minimal"
     for name in ("Normal", "Title", "Heading 1", "Heading 2", "List Bullet"):
         style: Any = document.styles[name]
         style.font.name = "Calibri"
@@ -612,30 +666,28 @@ def to_docx(content: Content, title: str, photo: bytes | None = None) -> bytes:
         space = max(0, above + share / 2)  # Word cannot spread the spare height by itself.
         before = row.style
         if row.style == "rule":
-            _underline(paragraph, 10)
-            continue
-        if row.style == "people":
-            table = document.add_table(1, 2)
-            for cell, spans in zip(table.rows[0].cells, (row.left, row.right), strict=True):
-                people: Any = cell.paragraphs[0]
-                people.paragraph_format.space_before = Pt(space)
-                people.paragraph_format.space_after = Pt(0)
-                _write(people, spans, size)
+            if not minimal:
+                _underline(paragraph, 10, accent)
             continue
         paragraph = document.add_paragraph(style=_WORD_STYLES.get(row.style, "Normal"))
         look = paragraph.paragraph_format
         look.space_before, look.space_after, look.line_spacing = Pt(space), Pt(0), 1.05
         if row.style in ("name", "headline", "contact"):
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT if minimal else WD_ALIGN_PARAGRAPH.CENTER
             if row.style == "name" and has_photo and photo:
                 _place_photo(paragraph, photo)
         elif row.style in ("text", "subject", "bullet") and not row.right:
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            paragraph.alignment = (
+                WD_ALIGN_PARAGRAPH.LEFT
+                if isinstance(content, ProfileData)
+                else WD_ALIGN_PARAGRAPH.JUSTIFY
+            )
         if row.style == "bullet":
             look.left_indent, look.first_line_indent = Pt(BULLET_TEXT), Pt(-10)
         if row.style in ("heading", "entry", "project", "study"):
             look.keep_with_next = True
-        _write(paragraph, row.left, size)
+        color = accent if row.style in ("name", "heading") else "000000"
+        _write(paragraph, row.left, size, color)
         if row.style == "skills":
             look.left_indent = Pt(SKILLS_COLUMN)
             look.first_line_indent = Pt(-SKILLS_COLUMN)
@@ -644,8 +696,8 @@ def to_docx(content: Content, title: str, photo: bytes | None = None) -> bytes:
             look.tab_stops.add_tab_stop(Pt(width), WD_TAB_ALIGNMENT.RIGHT)
         if row.right:
             _write(paragraph, [Span("\t"), *row.right], size)
-        if row.style == "heading":
-            _underline(paragraph, 5)
+        if row.style == "heading" and not minimal:
+            _underline(paragraph, 5, accent)
     details = document.core_properties
     details.title, details.author, details.comments = title[:250], content.full_name, ""
     buffer = io.BytesIO()

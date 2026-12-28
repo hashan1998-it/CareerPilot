@@ -1,7 +1,7 @@
 """The verified profile and job preferences. Unknown facts stay empty and are never guessed."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -110,7 +110,7 @@ class Achievement(Strict):
 
 
 class Reference(Strict):
-    """Somebody else's details. They are printed on the CV and never sent to the AI."""
+    """Somebody else's details. They stay in the profile: never on a CV, never sent to the AI."""
 
     name: RequiredLine
     role: Line = ""
@@ -119,13 +119,31 @@ class Reference(Strict):
     phone: Line = ""
 
 
+FirstSection = Literal["auto", "experience", "projects", "education", "skills"]
+Section = Literal[
+    "summary",
+    "experience",
+    "projects",
+    "skills",
+    "education",
+    "certifications",
+    "languages",
+    "achievements",
+]
+
+
 class ProfileData(Strict):
     """In the summary, descriptions and achievements, **two stars** mark bold words."""
 
     full_name: RequiredLine
     headline: Line = ""
     show_photo: bool = True  # If there is one. It is stored next to the profile.
-    show_references: bool = False  # Employers ask for them after an interview.
+    # What a CV starts with. "auto": work experience, unless a Codex draft finds something stronger.
+    first_section: FirstSection = "auto"
+    cv_theme: Literal["classic", "navy", "minimal"] = "classic"
+    section_order: Annotated[list[Section], Field(max_length=8)] = []
+    hidden_sections: Annotated[list[Section], Field(max_length=8)] = []
+    academic_awards: bool = False
     email: Email | None = None
     phone: Line = ""
     location: Line = ""
@@ -140,6 +158,14 @@ class ProfileData(Strict):
     languages: Items = []
     achievements: Annotated[list[Achievement], Field(max_length=50)] = []
     references: Annotated[list[Reference], Field(max_length=10)] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_old_choices(cls, data: Any) -> Any:
+        """Profiles and CVs saved earlier still have the choice to show references."""
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if key != "show_references"}
+        return data
 
     @model_validator(mode="after")
     def _skills_include_groups(self) -> "ProfileData":

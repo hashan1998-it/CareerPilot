@@ -84,13 +84,9 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
     "Tuned SQL queries for 40 hotels\nBuilt booking APIs with Python",
   );
 
-  // References are hidden until they are asked for.
-  const references = page.getByRole("checkbox", { name: "Show references on the CV" });
-  await expect(references).not.toBeChecked();
-  if (process.env.SHOTS) {
-    await references.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${process.env.SHOTS}/references.png` });
-  }
+  await expect(page.getByText(/references/i)).toHaveCount(0); // They stay in the profile.
+  await page.getByRole("combobox", { name: "First section on the CV" }).click();
+  await page.getByRole("option", { name: "Projects" }).click();
   await page.getByLabel("Summary").fill("Developer with 9 years of experience.");
   await page.getByRole("button", { name: "Save as version 2" }).click();
   await expect(page.getByText(/Numbers that are not in your profile: 9/)).toBeVisible();
