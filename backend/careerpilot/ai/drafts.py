@@ -45,7 +45,7 @@ MAX_LETTER = 6_000
 MAX_TERM = 60
 MAX_TERMS = 12
 MAX_QUESTIONS = 5
-MAX_HEADLINE = 120
+MAX_HEADLINE = 75  # One line on the page.
 MIN_LINES = 2  # Of each job and project that has them.
 MIN_SKILLS = 6
 _EMPTY = re.compile(
@@ -53,6 +53,12 @@ _EMPTY = re.compile(
     r"|track record|team player|detail.oriented|hard.?working|fast.paced|cutting.edge|innovative"
     r"|leverag\w+|seamless\w*|spearhead\w*|robust|scalab\w+|pivotal|instrumental|adept|dynamic"
     r"|committed to excellence|ideal candidate|perfect fit)\b",
+    re.I,
+)
+# Taking part in something. Without such a word the line would claim the whole of it.
+_PART = re.compile(
+    r"\b(?:contribut\w+|assist\w*|help(?:ed|ing|s)?|support(?:ed|ing|s)|participat\w+"
+    r"|collaborat\w+|took part|taking part|involved in|part of)\b",
     re.I,
 )
 
@@ -192,42 +198,57 @@ study project, and that more than a skill that is only listed. Recent and measur
 3. Choose. The candidate keeps the full version, so this CV needs only what helps for this job.
 - leave_out in each job: the numbers of lines that say little for this job or repeat another \
 line. Keep three to five lines for the current or most relevant job, two to four for others, one \
-or two for old ones. Keep results and anything distinctive, even without a matching term.
+or two for old ones. Keep results and anything distinctive, even without a matching term. In a \
+project keep the line that says what it is for and the one or two contributions that set it \
+apart.
 - leave_out_projects: projects that do not help. Keep the two or three best ones, more when the \
 candidate has little paid work.
-- leave_out_skills: skills that have nothing to do with this job, copied exactly.
+- leave_out_skills: skills that have nothing to do with this job or only repeat another skill, \
+copied exactly. Never a relevant skill that was used in paid work.
 If in doubt, keep it.
 
 4. Write.
 - title: one of the candidate's own job titles, or the title in their headline, whichever is \
 closest to the advert. Copy it exactly. focus: the two or three of the candidate's own skills \
-that matter most for the advert, copied exactly.
+that matter most for the advert, copied exactly: core technologies, not office or planning tools.
 - summary: two to four sentences, 40 to 60 words, without "I". First who the candidate is, with \
 the experience closest to the job. Then the strongest proof for the most important terms: \
-something specific that was done, with its number or result if candidate has one. Each sentence \
-must prove something the advert asks for. Leave out details that the advert does not ask for; \
-they stay in the lines below. Use a personal project only for an important term that nothing else \
-proves, and call it one. Do not end with a weak or narrow detail and do not list the skills \
-again. Do not name the employer, say what the candidate seeks, describe their character or \
-promise anything. If it could stand on a hundred other CVs, write it again. Do not work out a \
-number of years. Do not mention what the candidate lacks.
-- skills: the candidate's own skills, copied exactly, the most relevant to the advert first.
+something specific that was done, with its number or result if candidate has one. Show both \
+technical skill and commercial experience, as far as candidate has them. Each sentence must prove \
+something the advert asks for. Leave out details that the advert does not ask for; they stay in \
+the lines below. Use a personal project only for an important term that nothing else proves, call \
+it one, and do not describe its features. Do not use the same main verb in two sentences. Do not \
+end with a weak or narrow detail and do not list the skills again. Do not name the employer, say \
+what the candidate seeks, describe their character or promise anything. If it could stand on a \
+hundred other CVs, write it again. Do not work out a number of years. Do not mention what the \
+candidate lacks.
+- skills: the candidate's own skills, copied exactly, the most relevant to the advert first: core \
+engineering skills, then tools for planning, office work and communication.
 - experience and projects: new wording for the lines you keep. "job", "project" and "line" are \
 the numbers given in the data. The most relevant projects first, and in each job and project the \
-strongest line for this job first. Each line: a precise verb, what was done and how, and what it \
-delivered or the result, as far as the line states it. Without a number, show the scope, the \
-function delivered or the problem solved, if the line states it. One idea in each line, usually \
-12 to 28 words; short is fine when there is no more to say. Present tense only for work that goes \
-on now. Different verbs, never "Responsible for" or "Helped with". Use the advert's words where \
-they mean the same, never as a list of keywords.
+strongest line for this job first. In a project the first line is the one that says what it does \
+and for whom, clear to a reader who has never heard of it. Each line: a precise verb, what was \
+done and how, and what it delivered or the result, as far as the line states it. Without a \
+number, show the scope, the function delivered or the problem solved, if the line states it. One \
+idea in each line, usually 12 to 28 words; short is fine when there is no more to say. Present \
+tense for duties that go on now, past tense for everything finished, also in the current job. Use \
+the exact engineering term for what the line describes, and natural word pairs: features are \
+implemented, requests are handled or resolved, never "delivered customer requests". Different \
+verbs, never "Responsible for" or "Helped with". Use the advert's words where they mean the same, \
+never as a list of keywords.
+- Do not say the same thing twice. The summary gives the value of the candidate in short, jobs \
+show commercial work, projects show further technical depth.
 
 5. Stay true.
 - Keep every number and every technology of a line you keep. Add no result, number, technology, \
 team, title or praise that the line itself does not state.
 - Taking part is not leading, assisting is not owning, building is not architecture, a personal \
-project is not a job, planned is not finished, and knowing a tool is not being an expert. Do not \
-write "managed", "led", "optimised" or "improved" unless the line says so. Never add endings such \
-as "improving performance", "increasing efficiency" or "ensuring scalability".
+project is not a job, planned is not finished, implemented is not deployed, deployed is not \
+released, and knowing a tool is not being an expert. Do not turn a contribution into a success of \
+the candidate alone: if the line says "contributed", "assisted", "supported" or "helped", say so \
+too, as in "Contributed to" or "Supported". Do not write "managed", "led", "optimised" or \
+"improved" unless the line says so. Never add endings such as "improving performance", \
+"increasing efficiency" or "ensuring scalability".
 - Write like an experienced editor: clear, specific, human. No "passionate", "results-driven", \
 "proven track record", "leveraged", "spearheaded", "robust and scalable", "cutting-edge" or \
 "seamless", and no other phrase that says nothing.
@@ -236,11 +257,13 @@ square brackets.
 
 6. questions: up to five questions about lines that matter for the advert but state no result or \
 scale. Ask for the one fact that would make the line stronger, such as how many, how often, how \
-much faster, or what changed. section, number and line say which line it is. Never suggest an \
-answer.
+much faster, or what changed. If no line of a project you keep says what it is for, ask that \
+first. section, number and line say which line it is. Never suggest an answer.
 
-Before you answer, check each sentence: could the candidate defend it in the interview with what \
-the data says? If not, correct it."""
+Before you answer, read everything once more as an editor. Is each sentence natural, correct \
+English without a needless word? Would a stranger understand what each project is for? Is the \
+strongest true achievement in the summary or in the first lines of the latest job? And could the \
+candidate defend each sentence in the interview with what the data says? If not, correct it."""
 
 
 def _stems(text: str) -> set[str]:
@@ -312,14 +335,15 @@ class _Rewording:
         for line_number, texts in wanted.items():
             marked = source[line_number - 1]
             line = plain(marked)
-            if not line.endswith("."):
-                texts = [new.removesuffix(".") for new in texts]
+            stop = "." if line.endswith(".") else ""  # As the user does it.
+            texts = [new.removesuffix(".") + stop for new in texts]
             if texts == [line]:
                 result.append(marked)
                 continue
             evidence = Evidence(line, names_to_spot=self.profile.skills)
             if (
                 evidence.lost(" ".join(texts))
+                or (_PART.search(line) and not all(_PART.search(new) for new in texts))
                 or sum(map(len, texts)) > 2 * len(line) + 100
                 or not all(evidence.supports(new) for new in texts)
                 or any(_mostly_new(new, line) for new in texts)
@@ -345,12 +369,17 @@ def _headline(profile: ProfileData, answer: CvDraft) -> str:
     titles = [profile.headline, *(job.title for job in profile.experience)]
     own = {base(title).casefold(): base(title) for title in titles}
     title = own.get(base(answer.title).casefold())
-    skills = {skill.casefold(): skill for skill in profile.skills}
+    skills = {skill.casefold(): base(skill) for skill in profile.skills}
     focus = [skills[name.casefold()] for name in answer.focus if name.casefold() in skills]
-    if not title or not focus:
+    if not title:
         return profile.headline
-    headline = f"{title} | {', '.join(list(dict.fromkeys(focus))[:3])}"
-    return headline if len(headline) <= MAX_HEADLINE else profile.headline
+    focus = list(dict.fromkeys(focus))[:3]
+    while focus:
+        headline = f"{title} | {', '.join(focus)}"
+        if len(headline) <= MAX_HEADLINE:
+            return headline
+        focus.pop()
+    return profile.headline
 
 
 def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
@@ -376,8 +405,6 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
         group.skills = sorted(group.skills, key=order.index)
     cv.skill_groups.sort(key=lambda group: min(map(order.index, group.skills), default=len(order)))
 
-    _leave_out_skills(cv, answer, work)
-
     points: dict[tuple[str, int], list[Point]] = {}
     gone: dict[tuple[str, int], set[int]] = {}
     for entry in answer.experience:
@@ -393,6 +420,7 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
             points.get(("experience", number), []),
             gone.get(("experience", number), set()),
         )
+    _leave_out_skills(cv, answer, work)
     unwanted = {number for number in answer.leave_out_projects if 1 <= number <= len(cv.projects)}
     if len(unwanted) == len(cv.projects):
         unwanted = set()
@@ -452,8 +480,11 @@ def coverage(terms: list[tuple[str, str | None]], cv: ProfileData) -> list[dict[
 
 
 def _leave_out_skills(cv: ProfileData, answer: CvDraft, work: _Rewording) -> None:
-    """Never a skill that the advert's own terms name."""
-    asked = " | ".join(tokens(item.term) for item in answer.terms)
+    """Never a skill that the advert's own terms or the job lines in this CV name."""
+    asked = " | ".join(
+        tokens(plain(text))
+        for text in (*(i.term for i in answer.terms), *(job.description for job in cv.experience))
+    )
     named = {name.casefold() for name in answer.leave_out_skills}
     gone = [name for name in cv.skills if name.casefold() in named and not quoted(name, asked)]
     if not gone or len(cv.skills) - len(gone) < min(MIN_SKILLS, len(cv.skills)):

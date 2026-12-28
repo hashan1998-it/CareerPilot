@@ -53,3 +53,4 @@ Add backups in Settings: make, restore and delete them. A restore takes place at
 CVs and cover letters can be deleted, one version or the whole document.
 CV drafts follow a stronger method: the advert's deciding terms first, a headline and summary for the job, achievement lines, projects in order of relevance, a match list, and questions about missing results.
 CV drafts now also leave out lines, projects and skills that do not help for the job, list them under "Left out for this job", and refuse stock phrases. The profile keeps everything.
+CV drafts have a one-line headline, say what each project is for, and never turn a contribution into a release or ownership that your own line does not state.

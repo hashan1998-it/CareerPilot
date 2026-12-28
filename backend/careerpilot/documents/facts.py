@@ -29,6 +29,9 @@ _CLAIMS = {
     "an improvement": r"improv\w+|increas\w+|reduc(?:ed|es|ing|tion)\w*|enhanc\w+|streamlin\w+"
     r"|optimi[sz]\w+|boost\w*|accelerat\w+",
     "designing an architecture": r"architect(?:ed|ing|s)?",
+    "a deployment": r"deploy\w*",
+    "a release": r"releas(?:e|es|ed|ing)|launch\w*|shipped|went live|(?:in|to|into) production",
+    "owning the work": r"own(?:ed|s|ing|ership)",
     "being an expert": r"experts?|expertise|speciali[sz]\w+|mastery|proficien\w+",
     "a senior role": r"senior|principal|director",
     "a certificate": r"certifi\w+|accredited|chartered|licen[cs]ed",

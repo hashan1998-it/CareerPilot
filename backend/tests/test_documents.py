@@ -455,12 +455,67 @@ def tailored(**answer):
         ("Backend Engineer", ["SQL", "Python", "Juggling"], "Backend Engineer | SQL, Python"),
         ("Backend Engineer (Python, SQL)", ["SQL"], "Backend Engineer | SQL"),  # Not twice.
         ("software engineer", ["Playwright"], "Software Engineer | Playwright"),
+        (
+            "Backend Engineer",
+            ["Harbour planning (docks, ferries)", "SQL"],
+            "Backend Engineer | Harbour planning, SQL",
+        ),
         ("Senior Architect", ["SQL"], PERSON["headline"]),  # Never held.
         ("Backend Engineer", ["Kubernetes"], PERSON["headline"]),
     ],
 )
 def test_a_headline_has_only_own_titles_and_skills(title, focus, headline):
     assert tailored(title=title, focus=focus).content.headline == headline
+
+
+def test_a_headline_fits_on_one_line():
+    long = ["Distributed message processing", "Relational database administration"]
+    person = PROFILE.model_copy(update={"skills": [*PROFILE.skills, *long]})
+    answer = CvDraft.model_validate(
+        CV_DRAFT | {"experience": [], "title": "Backend Engineer", "focus": ["SQL", *long]}
+    )
+    headline = _cv(1, person, answer).content.headline
+    assert headline == "Backend Engineer | SQL, Distributed message processing"
+
+
+@pytest.mark.parametrize(
+    ("line", "text", "used"),
+    [
+        ("Contributed to a booking API", "Built a booking API", False),
+        ("Contributed to a booking API", "Contributed to building a booking API", True),
+        ("Contributed to a booking API", "Contributed to the release of a booking API", False),
+        ("Implemented a booking API", "Deployed a booking API", False),
+        ("Deployed a booking API", "Released a booking API", False),
+        ("Worked on a booking API", "Owned a booking API", False),
+    ],
+)
+def test_a_contribution_does_not_become_more(line, text, used):
+    job = PROFILE.experience[0].model_copy(update={"description": f"{line}\nWrote the user guide"})
+    person = PROFILE.model_copy(update={"experience": [job]})
+    points = [{"line": 1, "text": text}, {"line": 2, "text": "Wrote the guide for users"}]
+    entry = {"job": 1, "points": points, "leave_out": []}
+    answer = CvDraft.model_validate(CV_DRAFT | {"experience": [entry]})
+    first = _cv(1, person, answer).content.experience[0].description.split("\n")[0]
+    assert first == (text if used else line)
+
+
+def test_a_new_line_ends_like_the_old_one():
+    job = PROFILE.experience[0].model_copy(update={"description": "Built a booking API in Python."})
+    person = PROFILE.model_copy(update={"experience": [job]})
+    points = [{"line": 1, "text": "Developed a booking API in Python"}]
+    entry = {"job": 1, "points": points, "leave_out": []}
+    cv = _cv(1, person, CvDraft.model_validate(CV_DRAFT | {"experience": [entry]})).content
+    assert cv.experience[0].description == "Developed a booking API in Python."
+
+
+def test_a_skill_shown_in_a_job_stays_in_the_list():
+    more = ["Pottery", "Rowing", "Sewing"]
+    job = PROFILE.experience[0].model_copy(update={"description": "Taught pottery to guests"})
+    person = PROFILE.model_copy(update={"skills": [*PROFILE.skills, *more], "experience": [job]})
+    answer = CvDraft.model_validate(CV_DRAFT | {"experience": [], "leave_out_skills": more})
+    skills = _cv(1, person, answer).content.skills
+    assert "Pottery" in skills
+    assert "Rowing" not in skills
 
 
 def test_what_does_not_help_is_left_out_and_listed():
