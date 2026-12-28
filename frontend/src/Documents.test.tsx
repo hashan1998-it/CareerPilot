@@ -35,6 +35,7 @@ const CV = {
   languages: [],
   headline: "",
   show_photo: true,
+  show_references: false,
   skill_groups: [],
   projects: [],
   achievements: [],
@@ -207,6 +208,49 @@ test("a CV shows its check and changes, and an edit becomes a new version", asyn
   expect(sent("PATCH").at(-1)).toEqual({ content });
 });
 
+test("what was left out can be added back, and references are shown on request", async () => {
+  const lamp = { name: "Lamp", technologies: "", links: [], description: "Made a lamp" };
+  const left_out = [
+    { place: "Projects", text: "Lamp", project: lamp },
+    { place: "Engineer, Example", text: "Fixed bugs", marked: "Fixed **bugs**" },
+    {
+      place: "Skills",
+      text: "Pottery",
+      skills: ["Pottery"],
+      skill_groups: [{ name: "Hobbies", skills: ["Pottery"] }],
+    },
+    { place: "Job that is gone", text: "A line" },
+  ];
+  replies["GET /documents/12"] = {
+    body: { ...DOCUMENT, changes: { ...DOCUMENT.changes, left_out } },
+  };
+  replies["PATCH /documents/12"] = { status: 500, body: { message: "Synthetic problem." } };
+  open("/documents/12");
+  expect(await screen.findAllByRole("button", { name: /^Add back/ })).toHaveLength(3);
+  for (const name of ["Lamp", "Fixed bugs", "Pottery"]) {
+    await userEvent.click(screen.getByRole("button", { name: `Add back: ${name}` }));
+    expect(screen.getByRole("button", { name: `Added: ${name}` })).toHaveFocus();
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Added: Fixed bugs" })); // Not twice.
+  await userEvent.click(screen.getByRole("checkbox", { name: "Show references on the CV" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save as version 3" }));
+  const { content } = sent("PATCH").at(-1);
+  expect(content.projects).toEqual([lamp]);
+  expect(content.experience[0].description).toBe("Built APIs\nFixed **bugs**");
+  expect([...content.skills].sort()).toEqual(["Pottery", "Python"]);
+  expect(content.skill_groups).toEqual([{ name: "Hobbies", skills: ["Pottery"] }]);
+  expect(content.show_references).toBe(true);
+});
+
+test("the preview says how much more fits", async () => {
+  replies["GET /documents/12/preview"] = {
+    body: { total: 1, pages: ["data:image/png;base64,AAAA"], room: 6 },
+  };
+  open("/documents/12");
+  await userEvent.click(await screen.findByRole("tab", { name: "Preview" }));
+  expect(await screen.findByText(/room for about 6 more lines/)).toBeVisible();
+});
+
 test("an older letter can be used again, and leaving with changes asks first", async () => {
   const letter = {
     ...DOCUMENT,
@@ -231,7 +275,7 @@ test("an older letter can be used again, and leaving with changes asks first", a
 
 test("the preview shows the pages, and the list names each document", async () => {
   replies["GET /documents/12/preview"] = {
-    body: { total: 12, pages: ["data:image/png;base64,AAAA"] },
+    body: { total: 12, pages: ["data:image/png;base64,AAAA"], room: 0 },
   };
   open("/documents/12");
   await userEvent.click(await screen.findByRole("tab", { name: "Preview" }));

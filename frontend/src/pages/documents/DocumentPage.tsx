@@ -9,12 +9,13 @@ import {
   type FieldErrors,
   getDocument,
   getPreview,
+  type LeftOut as LeftOutItem,
   type Letter,
   removeDocument,
   saveDocument,
   type Term,
 } from "../../api";
-import { CvFields, type Form, fromForm, toForm } from "../../components/CvFields";
+import { addBack, CvFields, type Form, fromForm, toForm } from "../../components/CvFields";
 import {
   Choice,
   Confirm,
@@ -148,7 +149,13 @@ function Editor({ document }: { document: CareerDocument }) {
           <Terms terms={document.changes.terms ?? []} />
           <Questions questions={document.changes.questions ?? []} />
           {document.origin === "codex" && <Changes changes={document.changes} />}
-          <LeftOut items={document.changes.left_out ?? []} />
+          {draft.kind === "cv" && (
+            <LeftOut
+              items={document.changes.left_out ?? []}
+              form={draft.form}
+              onAdd={(form) => setDraft({ kind: "cv", form })}
+            />
+          )}
         </>
       )}
 
@@ -369,22 +376,49 @@ function Questions({
   );
 }
 
-function LeftOut({ items }: { items: { place: string; text: string }[] }) {
+function LeftOut({
+  items,
+  form,
+  onAdd,
+}: {
+  items: LeftOutItem[];
+  form: Form;
+  onAdd: (form: Form) => void;
+}) {
   if (items.length === 0) return null;
   return (
     <Section title="Left out for this job">
       <div className="space-y-3 text-sm">
         <p className="max-w-prose text-muted-foreground">
-          Codex found these less useful for this advert. Your profile still has them. To use one,
-          copy it into the form below.
+          Codex found these less useful for this advert. Your profile still has them. If the page
+          has room, add the best ones back, then save. The preview says how much fits.
         </p>
         <ul className="space-y-2">
-          {items.map((item, index) => (
-            <li key={index} className="max-w-prose wrap-anywhere">
-              <span className="font-medium">{item.place}: </span>
-              {item.text}
-            </li>
-          ))}
+          {items.map((item, index) => {
+            const next = addBack(form, item);
+            const added = next === "added";
+            return (
+              <li key={index} className="flex max-w-prose items-start justify-between gap-3">
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="font-medium">{item.place}: </span>
+                  {item.text}
+                </span>
+                {next && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label={`${added ? "Added" : "Add back"}: ${item.text}`}
+                    aria-disabled={added} // Not disabled, which would lose the focus.
+                    className="aria-disabled:opacity-70"
+                    onClick={() => next !== "added" && onAdd(next)}
+                  >
+                    {added ? "Added" : "Add back"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </Section>
@@ -487,7 +521,7 @@ function Preview({ id, isCv }: { id: number; isCv: boolean }) {
   const [state, retry] = useLoad(load);
   return (
     <Loaded state={state} retry={retry}>
-      {({ total, pages }) => (
+      {({ total, pages, room }) => (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
             {total === 1 ? "1 page" : `${total} pages`}, as in the PDF. The Word file has the same
@@ -498,6 +532,12 @@ function Preview({ id, isCv }: { id: number; isCv: boolean }) {
             <p className="text-sm">
               To fit your CV on one page, shorten the summary first, then remove the least relevant
               lines.
+            </p>
+          )}
+          {isCv && total === 1 && room > 0 && (
+            <p className="text-sm">
+              There is room for about {room} more {room === 1 ? "line" : "lines"} on this page. Fill
+              it only with something that helps for this job.
             </p>
           )}
           {pages.map((page, index) => (

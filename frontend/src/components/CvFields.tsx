@@ -5,6 +5,7 @@ import type {
   Education,
   Experience,
   FieldErrors,
+  LeftOut,
   Profile,
   Project,
   Reference,
@@ -26,6 +27,7 @@ export const EMPTY: Profile = {
   full_name: "",
   headline: "",
   show_photo: true,
+  show_references: false,
   email: null,
   phone: "",
   location: "",
@@ -64,7 +66,7 @@ const NEW_ACHIEVEMENT: Achievement = { text: "", date: null };
 const NEW_REFERENCE: Reference = { name: "", role: "", organisation: "", email: null, phone: "" };
 
 /** A group is one line, such as "Testing: Vitest, Playwright". Other lines are single skills. */
-function skillsToText({ skills, skill_groups }: Profile) {
+function skillsToText({ skills, skill_groups }: Pick<Profile, "skills" | "skill_groups">) {
   const grouped = new Set(skill_groups.flatMap((group) => group.skills));
   return toLines([
     ...skill_groups.map((group) => `${group.name}: ${group.skills.join(", ")}`),
@@ -103,6 +105,49 @@ export const fromForm = (form: Form): Profile => ({
   languages: fromLines(form.languages),
 });
 
+const unmarked = (text: string) => text.replace(/\*\*(\S(?:[^*\n]*\S)?)\*\*/g, "$1");
+const hasLine = (description: string, text: string) =>
+  description
+    .split("\n")
+    .some((line) => unmarked(line.replace(/^\s*[•●▪◦‣·*–—-]\s+/, "").trim()) === text);
+
+/** Adds back what a draft left out. `added` if it is there, null if there is no place for it. */
+export function addBack(form: Form, item: LeftOut): Form | "added" | null {
+  if (item.place === "Projects") {
+    if (form.projects.some((project) => project.name === item.text)) return "added";
+    return item.project ? { ...form, projects: [...form.projects, item.project] } : null;
+  }
+  if (item.place === "Skills") {
+    if (!item.skills) return null;
+    const now = skillsFromText(form.skills);
+    if (item.skills.every((skill) => now.skills.includes(skill))) return "added";
+    const groups = now.skill_groups.map((group) => ({ ...group, skills: [...group.skills] }));
+    for (const { name, skills } of item.skill_groups ?? []) {
+      const missing = skills.filter((skill) => !now.skills.includes(skill));
+      const group = groups.find((known) => known.name === name);
+      if (group) group.skills.push(...missing);
+      else if (missing.length > 0) groups.push({ name, skills: missing });
+    }
+    const skills = [...new Set([...now.skills, ...item.skills])];
+    return { ...form, skills: skillsToText({ skills, skill_groups: groups }) };
+  }
+  const extend = (description: string) =>
+    [description.trimEnd(), item.marked ?? item.text].filter(Boolean).join("\n");
+  const jobs = form.experience.filter(
+    (job) => [job.title, job.company].filter(Boolean).join(", ") === item.place,
+  );
+  const projects = form.projects.filter((project) => project.name === item.place);
+  const [entry, other] = [...jobs, ...projects];
+  if (!entry || other) return null; // It must be clear where it belongs.
+  if (hasLine(entry.description, item.text)) return "added";
+  const description = extend(entry.description);
+  return {
+    ...form,
+    experience: form.experience.map((job) => (job === entry ? { ...job, description } : job)),
+    projects: form.projects.map((one) => (one === entry ? { ...one, description } : one)),
+  };
+}
+
 /** `prefix` is what the server puts before the field names in its errors. */
 export function CvFields({
   form,
@@ -118,6 +163,7 @@ export function CvFields({
   onRemove: () => void;
 }) {
   const photoId = useId();
+  const referencesId = useId();
   return (
     <>
       <Section title="Personal details">
@@ -308,6 +354,22 @@ export function CvFields({
         onChange={(entries) => set("references", entries)}
         onRemove={onRemove}
         error={errors[`${prefix}.references`]}
+        before={
+          <div className="mb-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={referencesId}
+                checked={form.show_references}
+                onCheckedChange={(checked) => set("show_references", checked === true)}
+              />
+              <Label htmlFor={referencesId}>Show references on the CV</Label>
+            </div>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              Turn it on when the advert asks for them. Without them there is room for more of your
+              own work.
+            </p>
+          </div>
+        }
       >
         {(person, change, index) => (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -350,6 +412,7 @@ function Entries<T>({
   onChange,
   onRemove,
   error,
+  before,
   children,
 }: {
   title: string;
@@ -359,6 +422,7 @@ function Entries<T>({
   onChange: (entries: T[]) => void;
   onRemove: () => void;
   error?: string;
+  before?: ReactNode;
   children: (entry: T, change: (part: Partial<T>) => void, index: number) => ReactNode;
 }) {
   const add = useRef<HTMLButtonElement>(null);
@@ -373,6 +437,7 @@ function Entries<T>({
 
   return (
     <Section title={title}>
+      {before}
       <div ref={list} className="space-y-6">
         {entries.map((entry, index) => (
           <fieldset key={index} className="min-w-0 rounded-lg border p-4">

@@ -27,6 +27,8 @@ SCHEMAS: dict[str, type[ProfileData] | type[Letter]] = {"cv": ProfileData, "cove
 
 
 def parse(kind: str, content: dict[str, Any]) -> Content:
+    if kind == "cv":  # CVs saved before this choice existed keep their references.
+        content = {"show_references": True} | content
     return SCHEMAS[kind].model_validate(content)
 
 

@@ -33,6 +33,7 @@ test.beforeEach(({ page }) => {
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`every page is accessible in the ${colorScheme} theme`, async ({ page }) => {
+    test.slow(); // It opens every page.
     await page.emulateMedia({ colorScheme });
     for (const [path, title] of PAGES) {
       await page.goto(path); // Also proves that each address works when opened directly.
@@ -46,6 +47,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test("pages fit at phone, tablet, laptop and zoomed sizes", async ({ page }) => {
+  test.slow(); // It opens every page.
   for (const width of [320, 360, 768, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 700 });
     for (const [path] of PAGES) {

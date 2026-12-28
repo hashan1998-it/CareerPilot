@@ -231,7 +231,7 @@ def _cv(cv: ProfileData) -> list[Row]:
         for won in cv.achievements:
             when = Span(_period(won.date, None), italic=True)
             result.append(Row("bullet", _rich(" ".join(won.text.split())), [when]))
-    if cv.references:
+    if cv.references and cv.show_references:
         result.append(_heading("References"))
         people = []
         for person in cv.references:
@@ -504,6 +504,20 @@ def _pdf_document(content: Content, title: str, photo: bytes | None) -> Any:
 def to_pdf(content: Content, title: str, photo: bytes | None = None) -> bytes:
     with pdf_lock, _pdf_document(content, title, photo) as document:
         return bytes(document.tobytes(garbage=3, deflate=True))
+
+
+def room(content: Content, photo: bytes | None = None) -> int:
+    """How many more lines of a list fit on the last page, before the spare height is spread."""
+    photo = photo if isinstance(content, ProfileData) and content.show_photo else None
+    found = rows(content)
+    with pdf_lock:
+        layout = _Layout(0)
+        for index, row in enumerate(found):
+            layout.add(row, _needed(found, index), photo is not None)
+        layout.writer.end_page()
+        layout.writer.close()
+        height = _size("bullet") * LINE_HEIGHT + max(0, _gap("bullet", "bullet")[0])
+        return max(0, int(layout.spare // height))
 
 
 def preview(content: Content, photo: bytes | None = None) -> tuple[int, list[bytes]]:

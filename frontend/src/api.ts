@@ -76,6 +76,7 @@ export interface Profile {
   full_name: string;
   headline: string;
   show_photo: boolean;
+  show_references: boolean;
   email: string | null;
   phone: string;
   location: string;
@@ -101,9 +102,20 @@ export interface SavedProfile {
   profile: Profile | null;
 }
 
+/** A line, a project or skills. The place is a job, a project, "Projects" or "Skills". */
+export interface LeftOut {
+  place: string;
+  text: string;
+  /** The line with its marks for bold words. */
+  marked?: string;
+  project?: Project;
+  skills?: string[];
+  skill_groups?: Profile["skill_groups"];
+}
+
 export interface CvDraft {
-  /** Without `show_photo`, which a CV does not say. */
-  profile: Omit<Profile, "show_photo">;
+  /** Without the choices of what to show, which a CV does not say. */
+  profile: Omit<Profile, "show_photo" | "show_references">;
   /** A PNG picture as base64 text. */
   photo: string | null;
   unplaced: string;
@@ -321,7 +333,7 @@ interface DocumentBase extends DocumentRow {
     /** Facts that only the user knows and that would make a line stronger. */
     questions?: { place: string; line: string; question: string }[];
     /** What does not help for this job. The profile still has it. */
-    left_out?: { place: string; text: string }[];
+    left_out?: LeftOut[];
   } | null;
   /** What the fact check found. */
   notes: string[];
@@ -627,7 +639,7 @@ export const saveDocument = (id: number, content: Profile | Letter) =>
 export const removeDocument = (id: number, all: boolean) =>
   request<void>(`/documents/${id}?all_versions=${all}`, { method: "DELETE" });
 export const getPreview = (id: number, signal: AbortSignal) =>
-  request<{ total: number; pages: string[] }>(`/documents/${id}/preview`, { signal });
+  request<{ total: number; pages: string[]; room: number }>(`/documents/${id}/preview`, { signal });
 export const downloadAddress = (id: number, format: "pdf" | "docx") =>
   `/api/v1/documents/${id}/download?format=${format}`;
 

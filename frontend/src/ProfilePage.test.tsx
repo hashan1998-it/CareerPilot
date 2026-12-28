@@ -29,6 +29,7 @@ const PROFILE = {
   languages: [],
   headline: "",
   show_photo: true,
+  show_references: false,
   skill_groups: [],
   projects: [],
   achievements: [],

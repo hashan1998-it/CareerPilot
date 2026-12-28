@@ -16,10 +16,10 @@ from sqlalchemy.orm import Session
 from test_ai_tasks import finished, on  # noqa: F401
 from test_reports import add, sent
 
-from careerpilot.ai.drafts import CvDraft, _cv
-from careerpilot.documents.content import Letter, letter
+from careerpilot.ai.drafts import CvDraft, _cv, after_edit
+from careerpilot.documents.content import Letter, letter, parse
 from careerpilot.documents.facts import Evidence, numbers, review
-from careerpilot.documents.files import file_name, preview, rows, to_docx, to_pdf
+from careerpilot.documents.files import file_name, preview, room, rows, to_docx, to_pdf
 from careerpilot.models import AITask, Company, Job
 from careerpilot.profile.extract import extract_text
 from careerpilot.profile.markup import plain
@@ -87,6 +87,7 @@ PERSON = {
     "certifications": ["Example Cloud Certificate"],
     "languages": ["Sinhala", "English"],
     "achievements": [{"text": "**Dean's List** for an invented year", "date": "2018-06"}],
+    "show_references": True,
     "references": [
         {
             "name": "Dr. Kamala Sample",
@@ -185,7 +186,7 @@ def test_a_cv_can_be_imported_again_without_losing_a_fact(client):
     """Every section, bold words, links behind words, columns and the photo."""
     pdf = to_pdf(PROFILE, "x", round_photo(cvs.photo()))
     draft = client.post("/api/v1/profile/import", files={"file": ("cv.pdf", pdf)}).json()
-    expected = PROFILE.model_dump(mode="json", exclude={"show_photo"})
+    expected = PROFILE.model_dump(mode="json", exclude={"show_photo", "show_references"})
     assert draft["profile"] == expected
     assert (draft["unplaced"], draft["warnings"]) == ("", [])
     assert base64.b64decode(draft["photo"]).startswith(b"\x89PNG")
@@ -563,17 +564,57 @@ def test_projects_and_skills_can_be_left_out():
         "leave_out_skills": [*more, "Python"],  # The advert asks for Python.
         "questions": [question],
     }
-    result = _cv(1, ProfileData.model_validate(person), CvDraft.model_validate(answer))
+    profile = ProfileData.model_validate(person)
+    lamp = profile.projects[1].model_dump(mode="json")
+    result = _cv(1, profile, CvDraft.model_validate(answer))
     cv = result.content
     assert [project.name for project in cv.projects] == ["Ferry Finder - Timetable"]
     assert set(cv.skills) == set(PERSON["skills"])
     assert cv.skill_groups[0].name == "Languages & Data"  # The most relevant group is first.
     assert "Hobbies" not in [group.name for group in cv.skill_groups]
     assert result.changes["left_out"] == [
-        {"place": "Skills", "text": "Pottery, Rowing, Sewing"},
-        {"place": "Projects", "text": "Lamp"},
+        {
+            "place": "Skills",
+            "text": "Pottery, Rowing, Sewing",
+            "skills": more,
+            "skill_groups": [{"name": "Hobbies", "skills": more}],
+        },
+        {"place": "Projects", "text": "Lamp", "project": lamp},
     ]
     assert result.changes["questions"] == []
+
+    # What the user adds back is no longer listed. The rest stays, also after an edit.
+    cv.projects.append(profile.projects[1])
+    left = after_edit(result.changes, cv)["left_out"]
+    assert [item["place"] for item in left] == ["Skills"]
+    assert after_edit(result.changes, profile)["left_out"] == []
+
+
+def test_references_are_shown_on_request(ready):
+    hidden = PROFILE.model_copy(update={"show_references": False})
+    for content, there in ((PROFILE, True), (hidden, False)):
+        pdf, word = to_pdf(content, "Synthetic"), to_docx(content, "Synthetic")
+        for text in (printed(pdf), words(extract_text(word).text)):
+            assert ("kamala@example.com" in text) is there
+    assert room(hidden) > room(PROFILE)  # The page has space for more.
+    assert ProfileData(full_name="Synthetic Person").show_references is False
+    old = PROFILE.model_dump(mode="json", exclude={"show_references"})
+    assert parse("cv", old).show_references is True  # Saved CVs stay as they were.
+
+
+def test_the_room_on_a_page_is_real():
+    short = PROFILE.model_copy(update={"show_references": False})
+    free = room(short)
+    job = short.experience[0]
+
+    def pages(extra):
+        text = "\n".join([job.description, *["Another short line"] * extra])
+        longer = job.model_copy(update={"description": text})
+        experience = [longer, *short.experience[1:]]
+        return preview(short.model_copy(update={"experience": experience}))[0]
+
+    assert free > 3
+    assert (pages(free), pages(free + 2)) == (1, 2)
 
 
 def test_a_summary_of_stock_phrases_is_refused():
@@ -798,6 +839,7 @@ def test_downloads_and_preview(ready):
     assert ready.get(f"{path}/download?format=exe").status_code == 422
     shown = ready.get(f"{path}/preview").json()
     assert shown["total"] == 1
+    assert shown["room"] >= 0
     assert shown["pages"][0].startswith("data:image/png;base64,")
 
 

@@ -311,10 +311,13 @@ class _Rewording:
         self.profile = profile
         self.changes: list[dict[str, str]] = []
         self.refused = 0
-        self.left_out: list[dict[str, str]] = []
+        self.left_out: list[dict[str, Any]] = []
 
-    def leave_out(self, place: str, text: str) -> None:
-        self.left_out.append({"place": place, "text": plain(text)})
+    def leave_out(self, place: str, text: str, **whole: Any) -> None:
+        """`whole` is what the user needs to add it back, if that is more than the text."""
+        if plain(text) != text:
+            whole["marked"] = text
+        self.left_out.append({"place": place, "text": plain(text), **whole})
 
     def note(self, place: str, before: str, after: str) -> None:
         self.changes.append({"place": place, "before": before, "after": after})
@@ -426,7 +429,7 @@ def _cv(job_id: int, profile: ProfileData, answer: CvDraft) -> Draft:
         unwanted = set()
     for number, project in enumerate(cv.projects, 1):
         if number in unwanted:
-            work.leave_out("Projects", project.name)
+            work.leave_out("Projects", project.name, project=project.model_dump(mode="json"))
             continue
         project.description = work.description(
             project.name,
@@ -489,7 +492,12 @@ def _leave_out_skills(cv: ProfileData, answer: CvDraft, work: _Rewording) -> Non
     gone = [name for name in cv.skills if name.casefold() in named and not quoted(name, asked)]
     if not gone or len(cv.skills) - len(gone) < min(MIN_SKILLS, len(cv.skills)):
         return
-    work.leave_out("Skills", ", ".join(gone))
+    groups = [
+        {"name": group.name, "skills": [name for name in group.skills if name in gone]}
+        for group in cv.skill_groups
+    ]
+    groups = [group for group in groups if group["skills"]]
+    work.leave_out("Skills", ", ".join(gone), skills=gone, skill_groups=groups)
     for group in cv.skill_groups:
         group.skills = [name for name in group.skills if name not in gone]
     cv.skill_groups = [group for group in cv.skill_groups if group.skills]
@@ -501,7 +509,7 @@ def _questions(
     profile: ProfileData,
     answer: CvDraft,
     unwanted: set[int],
-    left_out: list[dict[str, str]],
+    left_out: list[dict[str, Any]],
 ) -> list[dict[str, str]]:
     """With the line as it is in the new CV, so that the user can find it."""
     known = Evidence(facts_text(profile), profile.skills)
@@ -521,7 +529,7 @@ def _questions(
         texts = [plain(line) for line in lines(entry.description)]
         source = plain(before[ask.line - 1])
         place = _place(entry) if isinstance(entry, Experience) else entry.name
-        if {"place": place, "text": source} in left_out:
+        if any((item["place"], item["text"]) == (place, source) for item in left_out):
             continue
         line = source if source in texts else _closest(source, texts)
         found.setdefault(line, {"place": place, "line": line, "question": question})
@@ -532,16 +540,30 @@ def _closest(source: str, texts: list[str]) -> str:
     return max(texts, key=lambda text: len(_stems(text) & _stems(source)))
 
 
+def _is_back(item: dict[str, Any], cv: ProfileData) -> bool:
+    if item["place"] == "Projects":
+        return item["text"] in [project.name for project in cv.projects]
+    if item["place"] == "Skills":
+        return set(item.get("skills", [item["text"]])) <= set(cv.skills)
+    entries = [(_place(job), job.description) for job in cv.experience]
+    entries += [(project.name, project.description) for project in cv.projects]
+    return any(
+        place == item["place"] and item["text"] in map(plain, lines(text))
+        for place, text in entries
+    )
+
+
 def after_edit(changes: dict[str, Any] | None, cv: ProfileData) -> dict[str, Any] | None:
     """The user's edits keep the help that still applies: a changed line answers its question."""
-    if not changes or not changes.get("terms"):
+    if not changes or not (changes.get("terms") or changes.get("left_out")):
         return None
     texts = {plain(line) for text in _descriptions(cv) for line in lines(text)}
     return {
         "reworded": [],
         "refused": 0,
-        "terms": coverage([(item["term"], item.get("proof")) for item in changes["terms"]], cv),
-        "questions": [item for item in changes["questions"] if item["line"] in texts],
+        "terms": coverage([(t["term"], t.get("proof")) for t in changes.get("terms", [])], cv),
+        "questions": [item for item in changes.get("questions", []) if item["line"] in texts],
+        "left_out": [item for item in changes.get("left_out", []) if not _is_back(item, cv)],
     }
 
 

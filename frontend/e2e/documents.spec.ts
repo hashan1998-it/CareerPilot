@@ -84,6 +84,13 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
     "Tuned SQL queries for 40 hotels\nBuilt booking APIs with Python",
   );
 
+  // References are hidden until they are asked for.
+  const references = page.getByRole("checkbox", { name: "Show references on the CV" });
+  await expect(references).not.toBeChecked();
+  if (process.env.SHOTS) {
+    await references.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/references.png` });
+  }
   await page.getByLabel("Summary").fill("Developer with 9 years of experience.");
   await page.getByRole("button", { name: "Save as version 2" }).click();
   await expect(page.getByText(/Numbers that are not in your profile: 9/)).toBeVisible();
@@ -101,6 +108,10 @@ test("a CV and a letter are drafted, checked, edited, previewed and downloaded",
   await page.getByRole("tab", { name: "Preview" }).click();
   const picture = page.getByRole("img", { name: /Page 1 of 1/ });
   await expect(picture).toBeVisible();
+  await expect(page.getByText(/There is room for about \d+ more lines/)).toBeVisible();
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/preview.png`, fullPage: true });
+  }
   expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(500);
   await expectAccessible(page);
 

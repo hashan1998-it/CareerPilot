@@ -125,6 +125,7 @@ class ProfileData(Strict):
     full_name: RequiredLine
     headline: Line = ""
     show_photo: bool = True  # If there is one. It is stored next to the profile.
+    show_references: bool = False  # Employers ask for them after an interview.
     email: Email | None = None
     phone: Line = ""
     location: Line = ""

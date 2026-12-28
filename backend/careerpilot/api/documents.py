@@ -20,7 +20,7 @@ from careerpilot.api.settings import read_settings
 from careerpilot.db import begin_write
 from careerpilot.documents.content import Content, DocumentKind, letter, parse
 from careerpilot.documents.facts import review
-from careerpilot.documents.files import FileFormat, file_name, preview, to_docx, to_pdf
+from careerpilot.documents.files import FileFormat, file_name, preview, room, to_docx, to_pdf
 from careerpilot.documents.store import Draft, add_version
 from careerpilot.errors import AppError
 from careerpilot.models import AITask, Company, Document, Job, Profile
@@ -86,6 +86,7 @@ class Edit(BaseModel):
 class Preview(BaseModel):
     total: int
     pages: list[str]  # Pictures as data addresses.
+    room: int  # How many more lines fit on the last page.
 
 
 def _job(session: Session, job_id: int) -> tuple[Job, Company | None]:
@@ -257,9 +258,10 @@ def remove_document(document_id: int, session: SessionDep, all_versions: bool = 
 @router.get("/documents/{document_id}/preview")
 def preview_document(document_id: int, session: SessionDep) -> Preview:
     document = _document(session, document_id)
-    total, pictures = preview(parse(document.kind, document.content_json), _photo(session))
+    content, photo = parse(document.kind, document.content_json), _photo(session)
+    total, pictures = preview(content, photo)
     pages = [f"data:image/png;base64,{base64.b64encode(p).decode()}" for p in pictures]
-    return Preview(total=total, pages=pages)
+    return Preview(total=total, pages=pages, room=room(content, photo))
 
 
 @router.get("/documents/{document_id}/download")

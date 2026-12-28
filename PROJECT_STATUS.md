@@ -239,5 +239,7 @@ No fact was invented, the hidden instruction was ignored, the most relevant proj
 
 Real trial of version 6 (2026-12-28, approved, invented person and advert, `report_live_check.py cv --yes`): 33 s, 11,166 input and 1,352 output tokens. No invented fact; the hidden instruction in the advert was ignored; Kubernetes, Terraform and the years of experience were reported as not proven; the chess project was left out; the summary had 40 words. One line was refused because most of its words were new, so the owner's wording "Was responsible for the database" stayed. Versions 4 and 5 were never tried.
 
+References (2026-12-28, owner's decision): a CV shows them only when "Show references on the CV" is on. It is off by default, in the profile and in new CVs; CVs saved before keep theirs. What Codex left out has an "Add back" button, also after an edit, and the preview says how many more lines fit on a single page.
+
 ## Standing notes
 Claude Code is the primary developer; Codex is runtime only. Candidate roles will come from the uploaded CV and editable preferences.
